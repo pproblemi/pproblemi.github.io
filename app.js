@@ -1,0 +1,267 @@
+import {
+  captureSatellite, coordinates, distance, emailText, latitudeLimit, makeEmailDraft, nearLongitude,
+  radiusMeters, ringPoints, satelliteCredits, streetCredits, tiles, tileUrl, validRecipient, wrapLongitude,
+} from './cartography.js';
+
+const $ = (id) => document.getElementById(id);
+const icon = (n) => `<svg aria-hidden="true"><use href="/icons.svg#${n}"/></svg>`;
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const samples = [
+  { id: 'lands-end', name: 'Lands End Lookout', description: 'Coastal trail and ocean views', lat: 37.781, lng: -122.511, demo: true },
+  { id: 'dolores', name: 'Dolores Park', description: 'Meet at the top of the hill', lat: 37.7596, lng: -122.4269, demo: true },
+  { id: 'pier-39', name: 'Pier 39', description: 'Waterfront meeting spot', lat: 37.8097, lng: -122.4101, demo: true },
+];
+const saved = store.get('fm_center', null);
+const state = { center: saved || { lat: 37.7749, lng: -122.4194 }, live: !!saved, pins: store.get('fm_pins', []), markers: new Map(), placing: false, editing: null, share: null, place: store.get('fm_place', '') };
+let map, pinLayer, radiusLayer, satelliteLayer, streetLayer, toastTimer, noteTimer, activeStyle = 'satellite';
+
+function textError(id, m = '') { const t = $(id); t.textContent = m; t.hidden = !m; }
+function toast(m) { clearTimeout(toastTimer); textError('toast', m); toastTimer = setTimeout(() => textError('toast'), 5800); }
+function mapNote(m, temp = false) { clearTimeout(noteTimer); textError('map-note', m); if (temp) noteTimer = setTimeout(() => textError('map-note'), 3900); }
+const savePins = () => store.set('fm_pins', state.pins);
+const demoPins = () => !state.live && !state.pins.length;
+const listedPins = () => (demoPins() ? samples : state.pins).map((p, i) => ({ ...p, number: i + 1, distance: distance(state.center, p) }));
+const numbered = (n) => String(n).padStart(2, '0');
+const toLeaflet = (p) => [p.lat, p.lng];
+const pinPoint = (p) => [p.lat, nearLongitude(p.lng, state.center.lng)];
+
+// Town, neighbourhood and street names (OpenStreetMap)
+async function lookup(lat, lng) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=en&lat=${lat}&lon=${lng}`);
+    const a = (await r.json()).address || {};
+    const area = a.neighbourhood || a.quarter || a.suburb || a.city_district || a.hamlet || '';
+    const town = a.city || a.town || a.village || a.municipality || a.county || '';
+    return { short: [a.road, area, town, a.country].filter(Boolean).join(', '), area: [area, town, a.country].filter(Boolean).join(', ') };
+  } catch { return { short: '', area: '' }; }
+}
+
+function fitRadius() {
+  if (!map) return;
+  const pad = map.getSize().x < 500 ? 27 : 43;
+  map.fitBounds(L.latLngBounds(ringPoints(state.center).map(toLeaflet)), { padding: [pad, pad], animate: false });
+}
+function drawRadius() {
+  if (!map) return;
+  const pts = ringPoints(state.center);
+  radiusLayer.clearLayers();
+  L.polygon(pts.map(toLeaflet), { color: '#ffb969', weight: 2.25, fillColor: '#ffaf73', fillOpacity: 0.075, dashArray: '7 6', className: 'map-ring', interactive: false }).addTo(radiusLayer);
+  L.marker(toLeaflet(state.center), { icon: L.divIcon({ className: 'map-center', iconSize: [25, 25], iconAnchor: [12, 12] }), interactive: false, keyboard: false, zIndexOffset: -300 }).addTo(radiusLayer);
+  L.marker(toLeaflet(pts[pts.length / 2]), { icon: L.divIcon({ className: 'map-ring-label', html: '10 KM RADIUS', iconSize: [87, 23], iconAnchor: [43, 12] }), interactive: false, keyboard: false, zIndexOffset: -300 }).addTo(radiusLayer);
+}
+
+function pinPopup(pin) {
+  const c = document.createElement('div');
+  const t = document.createElement('strong'); t.textContent = `${numbered(pin.number)} · ${pin.name}`; c.append(t);
+  if (pin.description) { const d = document.createElement('p'); d.textContent = pin.description; c.append(d); }
+  const s = document.createElement('small'); s.textContent = pin.demo ? 'Sample pin' : (pin.place ? pin.place + ' · ' : '') + coordinates(pin); c.append(s);
+  if (!pin.demo) {
+    const e = document.createElement('button'); e.type = 'button'; e.className = 'edit-popup'; e.textContent = 'Edit pin';
+    e.addEventListener('click', () => openPinEditor(pin, true)); c.append(e);
+  }
+  return c;
+}
+function showPin(pin) {
+  const m = state.markers.get(pin.id); if (!m) return;
+  cancelPlacing();
+  if (!map.getBounds().pad(-0.1).contains(m.getLatLng())) map.panTo(m.getLatLng(), { animate: false });
+  m.openPopup();
+  if (matchMedia('(max-width: 760px)').matches) $('map-frame').scrollIntoView({ block: 'center' });
+}
+function renderPins() {
+  const list = listedPins();
+  $('pin-count').textContent = numbered(list.length);
+  $('pin-list').replaceChildren(); state.markers.clear(); pinLayer?.clearLayers();
+  if (!list.length) {
+    const e = document.createElement('div'); e.className = 'empty-pins';
+    e.innerHTML = `${icon('pin')}<strong>No pins yet</strong>Mark a spot inside your 10 km area.`; $('pin-list').append(e);
+  }
+  for (const pin of list) {
+    const row = document.createElement('button'); row.type = 'button'; row.className = 'pin-row';
+    row.innerHTML = '<span class="pin-number"></span><span class="pin-body"><strong></strong><small></small></span><span class="pin-distance"></span>';
+    row.querySelector('.pin-number').textContent = numbered(pin.number);
+    row.querySelector('strong').textContent = pin.name;
+    row.querySelector('small').textContent = [pin.description, pin.place].filter(Boolean).join(' · ') || coordinates(pin);
+    row.querySelector('.pin-distance').textContent = pin.distance <= radiusMeters ? `${(pin.distance / 1000).toFixed(1)} km` : 'OUTSIDE';
+    row.addEventListener('click', () => map ? showPin(pin) : !pin.demo && openPinEditor(pin, true));
+    $('pin-list').append(row);
+    if (map) {
+      const mk = L.marker(pinPoint(pin), { title: pin.name, alt: pin.name, icon: L.divIcon({ className: `map-pin${pin.distance > radiusMeters ? ' outside' : ''}`, html: `<span><b>${pin.number}</b></span>`, iconSize: [31, 33], iconAnchor: [15, 31], popupAnchor: [0, -23] }) });
+      mk.on('click', () => { if (state.placing) placeAt(pin); else mk.openPopup(); });
+      mk.bindPopup(pinPopup(pin), { maxWidth: 255 }); mk.addTo(pinLayer); state.markers.set(pin.id, mk);
+    }
+  }
+  const cap = $('pin-caption'); cap.replaceChildren(); cap.insertAdjacentHTML('afterbegin', icon('info'));
+  cap.append(document.createTextNode(demoPins() ? 'Sample pins shown until you add your own.' : list.some((p) => p.distance > radiusMeters) ? 'Pins outside the ring are saved but left out of snapshots.' : 'Pins are private to this browser.'));
+}
+
+function setStyle(style) {
+  if (!map || style === activeStyle) return;
+  activeStyle = style;
+  if (style === 'satellite') { map.removeLayer(streetLayer); satelliteLayer.addTo(map); } else { map.removeLayer(satelliteLayer); streetLayer.addTo(map); }
+  $('satellite-layer').setAttribute('aria-pressed', String(style === 'satellite'));
+  $('street-layer').setAttribute('aria-pressed', String(style === 'street'));
+  $('map-heading').textContent = style === 'satellite' ? 'Satellite map' : 'Street map';
+}
+function createMap() {
+  if (!window.L) { mapNote('The map library could not load. Check your connection and refresh.'); return; }
+  map = L.map('map', { zoomControl: false, scrollWheelZoom: 'center', zoomSnap: 0.25, minZoom: 2, maxZoom: 19, worldCopyJump: true });
+  map.attributionControl.setPrefix(false);
+  map.createPane('reference'); map.getPane('reference').style.zIndex = '340'; map.getPane('reference').style.pointerEvents = 'none';
+  const layer = (n, o = {}) => L.tileLayer(tileUrl(n), { maxZoom: 19, crossOrigin: true, ...o });
+  const imagery = layer(tiles.imagery, { attribution: satelliteCredits });
+  streetLayer = layer(tiles.streets, { attribution: streetCredits });
+  satelliteLayer = L.layerGroup([imagery, layer(tiles.roads, { pane: 'reference', zIndex: 1 }), layer(tiles.labels, { pane: 'reference', zIndex: 2 })]).addTo(map);
+  for (const b of [imagery, streetLayer]) b.on('tileerror', () => { if (!state.placing) mapNote('Some map tiles could not load. Check your connection.', true); });
+  radiusLayer = L.layerGroup().addTo(map); pinLayer = L.layerGroup().addTo(map);
+  drawRadius(); fitRadius();
+  map.on('click', (e) => { if (state.placing) placeAt(e.latlng); });
+  new ResizeObserver(() => map.invalidateSize({ pan: false })).observe($('map-frame'));
+}
+
+// Move the whole app to a new center (GPS fix, search result, or last known spot)
+function setCenter(c, label, accuracy = '') {
+  state.center = c; state.live = true; store.set('fm_center', c); cancelPlacing();
+  $('signal').classList.add('active'); $('map-state').classList.add('active');
+  $('signal-text').textContent = 'Location on'; $('map-state-text').textContent = label;
+  $('key-center-label').textContent = label === 'GPS FIX' ? 'You are here' : 'Map center';
+  $('coordinates').textContent = coordinates(c);
+  $('accuracy').textContent = accuracy;
+  drawRadius(); fitRadius(); renderPins();
+  $('map-area').textContent = state.place || 'Finding town…';
+  lookup(c.lat, c.lng).then((p) => { state.place = p.area; store.set('fm_place', p.area); $('map-area').textContent = p.area || 'Your area'; });
+}
+
+function locate() {
+  if (!navigator.geolocation) { toast('Location is not available here. Open the app in a browser over HTTPS.'); return; }
+  const b = $('locate'); b.disabled = true; b.querySelector('span').textContent = 'Locating…';
+  $('signal').classList.add('loading'); $('signal-text').textContent = 'Finding location';
+  const finish = () => { b.disabled = false; b.querySelector('span').textContent = state.live ? 'Update location' : 'Locate me'; $('signal').classList.remove('loading'); $('signal-text').textContent = state.live ? 'Location on' : 'Location off'; };
+  navigator.geolocation.getCurrentPosition((pos) => {
+    const { latitude, longitude, accuracy } = pos.coords;
+    finish();
+    if (Math.abs(latitude) + 0.09 > latitudeLimit) { toast('This satellite map does not cover the full 10 km at your latitude.'); return; }
+    const est = accuracy >= 1000 ? `${(accuracy / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(accuracy))} m`;
+    setCenter({ lat: latitude, lng: wrapLongitude(longitude) }, 'GPS FIX', `ACCURACY ±${est}`);
+    toast(`Map centered on your location. Estimated accuracy: ±${est}.`);
+  }, (err) => {
+    finish();
+    toast(err.code === 1 ? 'Location is blocked. Allow it for this site in your browser and phone settings, then tap Locate me. You can also search a town below.'
+      : err.code === 3 ? 'Location timed out. Try again with better reception.' : 'Your device could not determine its location. Check that location services are on.');
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 18000 });
+}
+
+function cancelPlacing() {
+  if (!state.placing) return;
+  state.placing = false; $('map').classList.remove('map-placing'); $('pin-mode').hidden = true; $('add-pin').setAttribute('aria-pressed', 'false'); mapNote('');
+}
+function placeAt(pt) {
+  if (distance(state.center, pt) > radiusMeters) { mapNote('Choose a spot inside the dashed 10 km ring.'); return; }
+  map.closePopup(); cancelPlacing(); openPinEditor({ lat: pt.lat, lng: wrapLongitude(pt.lng) });
+}
+function openPinEditor(pin, existing = false) {
+  state.editing = { ...pin, existing };
+  $('pin-dialog-title').textContent = existing ? 'Edit pin' : 'Add a pin';
+  $('pin-coordinates').textContent = (pin.place ? pin.place + ' · ' : '') + coordinates(pin);
+  $('pin-name').value = pin.name || ''; $('pin-description').value = pin.description || '';
+  $('delete-pin').hidden = !existing; $('delete-pin').textContent = 'Delete pin';
+  textError('pin-error'); $('pin-dialog').showModal(); $('pin-name').focus();
+}
+function download(file) {
+  const url = URL.createObjectURL(file), a = document.createElement('a');
+  a.href = url; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+const snapshotDetails = () => ({ center: { ...state.center }, pins: listedPins().filter((p) => p.distance <= radiusMeters), demo: !state.live });
+function busy(b, on, label) { b.disabled = on; b.querySelector('span').textContent = label; }
+
+function events() {
+  // Search box for a town or address (works even if GPS is blocked)
+  const find = document.createElement('section'); find.className = 'share-card'; find.style.order = '0';
+  find.innerHTML = '<label class="field-label" for="find-q">FIND A TOWN OR ADDRESS</label><form id="find-form" style="display:flex;gap:8px"><input id="find-q" maxlength="120" required placeholder="Town, street or place"><button class="button button-dark" type="submit"><span>Go</span></button></form><p class="form-error" id="find-error" hidden></p>';
+  document.querySelector('.pin-panel').before(find);
+  $('find-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const q = $('find-q').value.trim(); if (!q) return;
+    textError('find-error'); busy($('find-form').querySelector('button'), true, '…');
+    try {
+      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=${encodeURIComponent(q)}`)).json();
+      if (!r.length) throw new Error(`Nothing found for "${q}".`);
+      setCenter({ lat: parseFloat(r[0].lat), lng: wrapLongitude(parseFloat(r[0].lon)) }, 'SEARCHED');
+    } catch (err) { textError('find-error', err.message || 'Search failed. Check your connection.'); }
+    finally { busy($('find-form').querySelector('button'), false, 'Go'); }
+  });
+
+  $('locate').addEventListener('click', locate);
+  $('satellite-layer').addEventListener('click', () => setStyle('satellite'));
+  $('street-layer').addEventListener('click', () => setStyle('street'));
+  $('zoom-in').addEventListener('click', () => map?.zoomIn()); $('zoom-out').addEventListener('click', () => map?.zoomOut());
+  $('recenter').addEventListener('click', fitRadius); $('cancel-pin').addEventListener('click', cancelPlacing);
+  $('add-pin').setAttribute('aria-pressed', 'false');
+  $('add-pin').addEventListener('click', () => {
+    if (!map) { toast('The map needs to load before you can place a pin.'); return; }
+    if (state.placing) { cancelPlacing(); return; }
+    map.closePopup(); fitRadius(); state.placing = true;
+    $('add-pin').setAttribute('aria-pressed', 'true'); $('pin-mode').hidden = false; $('map').classList.add('map-placing'); mapNote('Tap inside the ring to drop a pin.');
+    if (matchMedia('(max-width: 760px)').matches) $('map-frame').scrollIntoView({ block: 'center' });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancelPlacing(); });
+  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => $(b.dataset.close).close());
+
+  $('pin-form').addEventListener('submit', (e) => {
+    e.preventDefault(); const ed = state.editing; if (!ed) return;
+    const name = $('pin-name').value.trim(); if (!name) { textError('pin-error', 'Give your pin a name.'); return; }
+    const description = $('pin-description').value.trim();
+    let pin;
+    if (ed.existing) { pin = state.pins.find((p) => p.id === ed.id); Object.assign(pin, { name, description }); }
+    else { pin = { id: crypto.randomUUID?.() || String(Date.now()), name, description, lat: ed.lat, lng: ed.lng, place: '' }; state.pins.push(pin); }
+    savePins(); renderPins(); $('pin-dialog').close(); toast(ed.existing ? 'Pin updated.' : 'Pin saved to your map.');
+    if (!pin.place) lookup(pin.lat, pin.lng).then((p) => { pin.place = p.short; savePins(); renderPins(); });
+  });
+  $('delete-pin').addEventListener('click', () => {
+    const b = $('delete-pin'); if (b.textContent !== 'Confirm delete') { b.textContent = 'Confirm delete'; return; }
+    state.pins = state.pins.filter((p) => p.id !== state.editing.id); savePins(); renderPins(); $('pin-dialog').close(); toast('Pin deleted.');
+  });
+
+  $('download-map').addEventListener('click', async () => {
+    const { center, pins, demo } = snapshotDetails(); $('download-map').disabled = true; toast('Capturing the full 10 km satellite area…');
+    try { download(await captureSatellite(center, pins, demo)); toast('Satellite snapshot downloaded.'); } catch (e) { toast(e.message); } finally { $('download-map').disabled = false; }
+  });
+  $('share-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const to = $('recipient').value.trim();
+    if (!validRecipient(to)) { textError('share-error', 'Enter a valid recipient email.'); return; }
+    const { center, pins, demo } = snapshotDetails(); textError('share-error'); busy($('prepare-email'), true, 'Capturing map…');
+    try {
+      const image = await captureSatellite(center, pins, demo), text = emailText(center, pins, demo, state.place), subject = 'Fieldmark — 10 km satellite snapshot';
+      const draft = await makeEmailDraft(to, text, image), imageUrl = URL.createObjectURL(image);
+      state.share = { recipient: to, image, imageUrl, text, subject, draft };
+      $('email-to').textContent = to; $('email-preview').src = imageUrl;
+      const canShare = Boolean(navigator.canShare?.({ files: [image] }));
+      $('share-image').hidden = !canShare;
+      $('email-draft').classList.toggle('button-dark', !canShare); $('email-draft').classList.toggle('button-outline', canShare);
+      $('email-help').textContent = canShare ? 'Copy the recipient, then choose your mail app from the share menu. Paste the address and send.' : 'Open the addressed draft in a compatible email app, or save the PNG and attach it to a new email.';
+      const body = text.length > 1200 ? `${text.slice(0, 1120)}\n\nDownload the addressed draft for the full pin list.` : text;
+      $('open-mail').href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + '\n\nPlease attach the saved Fieldmark PNG before sending.')}`;
+      textError('email-error'); $('email-dialog').showModal();
+    } catch (err) { textError('share-error', err.message); } finally { busy($('prepare-email'), false, 'Prepare email'); }
+  });
+  $('copy-recipient').addEventListener('click', async () => {
+    if (!state.share) return;
+    try { await navigator.clipboard.writeText(state.share.recipient); $('email-help').textContent = 'Recipient copied. Paste it in the To field in your email app.'; }
+    catch { textError('email-error', 'Clipboard unavailable. Select and copy the address above.'); }
+  });
+  $('share-image').addEventListener('click', async () => {
+    if (!state.share) return;
+    try { await navigator.share({ files: [state.share.image], title: state.share.subject, text: state.share.text }); }
+    catch (e) { if (e.name !== 'AbortError') textError('email-error', 'Sharing is unavailable. Save the PNG or download the addressed draft instead.'); }
+  });
+  $('email-draft').addEventListener('click', () => { if (state.share) download(state.share.draft); });
+  $('download-image').addEventListener('click', () => { if (state.share) download(state.share.image); });
+  $('email-dialog').addEventListener('close', () => { $('email-preview').removeAttribute('src'); if (state.share) URL.revokeObjectURL(state.share.imageUrl); state.share = null; });
+}
+
+createMap(); renderPins(); events();
+// Start instantly from the last known spot, then get a fresh GPS fix every time the app opens or returns
+if (saved) setCenter(saved, 'LAST KNOWN');
+const autoLocate = () => navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state !== 'denied' && !$('locate').disabled) locate(); }).catch(() => {});
+autoLocate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoLocate(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
