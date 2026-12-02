@@ -1,14 +1,16 @@
-import './i18n.js';
+import './i18n.js?v=4';
 import {
   captureSatellite, coordinates, distance, emailText, latitudeLimit, makeEmailDraft, nearLongitude,
   radiusMeters, ringPoints, satelliteCredits, streetCredits, tiles, tileUrl, validRecipient, wrapLongitude,
-} from './cartography.js';
+} from './cartography.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const icon = (n) => `<svg aria-hidden="true"><use href="/icons.svg#${n}"/></svg>`;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const samples = [];
 const TOWN = { lat: 42.0031, lng: 22.1786 }; // Probištip, North Macedonia
+const B = { s: 41.983, w: 22.148, n: 42.023, e: 22.209 }; // the only area of the map
+const inTown = (p) => p.lat >= B.s && p.lat <= B.n && p.lng >= B.w && p.lng <= B.e;
 const PLACE = window.__lang === 'en' ? 'Probištip, North Macedonia' : 'Пробиштип, Северна Македонија';
 const state = { center: TOWN, live: true, me: null, resident: store.get('fm_res', false), pins: store.get('fm_pins', []), markers: new Map(), placing: false, editing: null, share: null, place: PLACE };
 let accCircle, meMarker, map, pinLayer, radiusLayer, satelliteLayer, streetLayer, toastTimer, noteTimer, activeStyle = 'satellite';
@@ -36,17 +38,9 @@ async function lookup(lat, lng) {
 
 function fitRadius() {
   if (!map) return;
-  const pad = map.getSize().x < 500 ? 27 : 43;
-  map.fitBounds(L.latLngBounds(ringPoints(state.center).map(toLeaflet)), { padding: [pad, pad], animate: false });
+  map.fitBounds([[B.s, B.w], [B.n, B.e]], { padding: [8, 8], animate: false });
 }
-function drawRadius() {
-  if (!map) return;
-  const pts = ringPoints(state.center);
-  radiusLayer.clearLayers();
-  L.polygon(pts.map(toLeaflet), { color: '#ffb969', weight: 2.25, fillColor: '#ffaf73', fillOpacity: 0.075, dashArray: '7 6', className: 'map-ring', interactive: false }).addTo(radiusLayer);
-  L.marker(toLeaflet(state.center), { icon: L.divIcon({ className: 'map-center', iconSize: [25, 25], iconAnchor: [12, 12] }), interactive: false, keyboard: false, zIndexOffset: -300 }).addTo(radiusLayer);
-  L.marker(toLeaflet(pts[pts.length / 2]), { icon: L.divIcon({ className: 'map-ring-label', html: '10 KM RADIUS', iconSize: [87, 23], iconAnchor: [43, 12] }), interactive: false, keyboard: false, zIndexOffset: -300 }).addTo(radiusLayer);
-}
+function drawRadius() {}
 
 function pinPopup(pin) {
   const c = document.createElement('div');
@@ -72,7 +66,7 @@ function renderPins() {
   $('pin-list').replaceChildren(); state.markers.clear(); pinLayer?.clearLayers();
   if (!list.length) {
     const e = document.createElement('div'); e.className = 'empty-pins';
-    e.innerHTML = `${icon('pin')}<strong>No pins yet</strong>Mark a spot inside your 10 km area.`; $('pin-list').append(e);
+    e.innerHTML = `${icon('pin')}<strong>No pins yet</strong>Mark a spot in Probištip.`; $('pin-list').append(e);
   }
   for (const pin of list) {
     const row = document.createElement('button'); row.type = 'button'; row.className = 'pin-row';
@@ -103,7 +97,7 @@ function setStyle(style) {
 }
 function createMap() {
   if (!window.L) { mapNote('The map library could not load. Check your connection and refresh.'); return; }
-  map = L.map('map', { zoomControl: false, scrollWheelZoom: 'center', zoomSnap: 0.25, minZoom: 2, maxZoom: 19, worldCopyJump: true });
+  map = L.map('map', { zoomControl: false, scrollWheelZoom: 'center', zoomSnap: 0.25, minZoom: 2, maxZoom: 19 });
   map.attributionControl.setPrefix(false);
   map.createPane('reference'); map.getPane('reference').style.zIndex = '340'; map.getPane('reference').style.pointerEvents = 'none';
   const layer = (n, o = {}) => L.tileLayer(tileUrl(n), { maxZoom: 19, crossOrigin: true, ...o });
@@ -113,10 +107,12 @@ function createMap() {
   for (const b of [imagery, streetLayer]) b.on('tileerror', () => { if (!state.placing) mapNote('Some map tiles could not load. Check your connection.', true); });
   radiusLayer = L.layerGroup().addTo(map); pinLayer = L.layerGroup().addTo(map);
   drawRadius(); fitRadius();
-  const lim = L.latLngBounds(ringPoints(state.center).map(toLeaflet)).pad(0.04);
-  map.options.maxBoundsViscosity = 1; map.setMaxBounds(lim); map.setMinZoom(Math.max(8, map.getBoundsZoom(lim, true)));
+  const lim = L.latLngBounds([[B.s, B.w], [B.n, B.e]]).pad(0.02);
+  const lock = () => { map.setMaxBounds(lim); const z = map.getBoundsZoom(lim, true); map.setMinZoom(Number.isFinite(z) ? Math.min(17, Math.max(10, z)) : 13); };
+  map.options.maxBoundsViscosity = 1; lock();
+  map.on('moveend', () => { if (!lim.contains(map.getCenter())) map.panInsideBounds(lim, { animate: false }); });
   map.on('click', (e) => { if (state.placing) placeAt(e.latlng); });
-  new ResizeObserver(() => map.invalidateSize({ pan: false })).observe($('map-frame'));
+  new ResizeObserver(() => { map.invalidateSize({ pan: false }); lock(); }).observe($('map-frame'));
 }
 
 function setGate(ok) {
@@ -128,7 +124,7 @@ function setGate(ok) {
 // The user's own position: unlocks pins and sharing only when it is inside the 10 km area around Probištip
 function setCenter(c, label, accuracy = '') {
   accCircle?.remove(); accCircle = null; meMarker?.remove(); meMarker = null; cancelPlacing();
-  const inside = distance(TOWN, c) <= radiusMeters;
+  const inside = inTown(c);
   $('signal').classList.add('active'); $('signal-text').textContent = 'Location on';
   $('map-state').classList.toggle('active', inside); $('map-state-text').textContent = inside ? 'RESIDENT VERIFIED' : 'OUTSIDE PROBIŠTIP';
   $('coordinates').textContent = coordinates(c); $('accuracy').textContent = accuracy;
@@ -174,7 +170,7 @@ function cancelPlacing() {
   state.placing = false; $('map').classList.remove('map-placing'); $('pin-mode').hidden = true; $('add-pin').setAttribute('aria-pressed', 'false'); mapNote('');
 }
 function placeAt(pt) {
-  if (distance(state.center, pt) > radiusMeters) { mapNote('Choose a spot inside the dashed 10 km ring.'); return; }
+  if (!inTown(pt)) { mapNote('Choose a spot inside Probištip.'); return; }
   map.closePopup(); cancelPlacing(); openPinEditor({ lat: pt.lat, lng: wrapLongitude(pt.lng) });
 }
 function openPinEditor(pin, existing = false) {
@@ -204,10 +200,10 @@ function events() {
     e.preventDefault(); const q = $('find-q').value.trim(); if (!q) return;
     textError('find-error'); busy($('find-form').querySelector('button'), true, '…');
     try {
-      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=${window.__lang || 'mk'},en&countrycodes=mk&viewbox=22.05,42.1,22.31,41.91&bounded=1&q=${encodeURIComponent(q)}`)).json();
+      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=${window.__lang || 'mk'},en&countrycodes=mk&viewbox=${B.w},${B.n},${B.e},${B.s}&bounded=1&q=${encodeURIComponent(q)}`)).json();
       if (!r.length) throw new Error(`Nothing found for "${q}".`);
       const p = { lat: parseFloat(r[0].lat), lng: parseFloat(r[0].lon) };
-      if (distance(TOWN, p) > radiusMeters) throw new Error('That place is outside Probištip.');
+      if (!inTown(p)) throw new Error('That place is outside Probištip.');
       map.setView(toLeaflet(p), 17);
     } catch (err) { textError('find-error', err.message || 'Search failed. Check your connection.'); }
     finally { busy($('find-form').querySelector('button'), false, 'Go'); }
@@ -224,7 +220,7 @@ function events() {
     if (!state.resident) { toast('This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.'); return; }
     if (state.placing) { cancelPlacing(); return; }
     map.closePopup(); fitRadius(); state.placing = true;
-    $('add-pin').setAttribute('aria-pressed', 'true'); $('pin-mode').hidden = false; $('map').classList.add('map-placing'); mapNote('Tap inside the ring to drop a pin.');
+    $('add-pin').setAttribute('aria-pressed', 'true'); $('pin-mode').hidden = false; $('map').classList.add('map-placing'); mapNote('Tap the map to drop a pin.');
     if (matchMedia('(max-width: 760px)').matches) $('map-frame').scrollIntoView({ block: 'center' });
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancelPlacing(); });
@@ -246,7 +242,7 @@ function events() {
   });
 
   $('download-map').addEventListener('click', async () => {
-    const { center, pins, demo } = snapshotDetails(); $('download-map').disabled = true; toast('Capturing the full 10 km satellite area…');
+    const { center, pins, demo } = snapshotDetails(); $('download-map').disabled = true; toast('Capturing the satellite image of the town…');
     try { download(await captureSatellite(center, pins, demo)); toast('Satellite snapshot downloaded.'); } catch (e) { toast(e.message); } finally { $('download-map').disabled = false; }
   });
   $('share-form').addEventListener('submit', async (e) => {
@@ -254,7 +250,7 @@ function events() {
     if (!validRecipient(to)) { textError('share-error', 'Enter a valid recipient email.'); return; }
     const { center, pins, demo } = snapshotDetails(); textError('share-error'); busy($('prepare-email'), true, 'Capturing map…');
     try {
-      const image = await captureSatellite(center, pins, demo), text = emailText(center, pins, demo, state.place), subject = 'Fieldmark — 10 km satellite snapshot';
+      const image = await captureSatellite(center, pins, demo), text = emailText(center, pins, demo, state.place), subject = 'Fieldmark — Probištip satellite snapshot';
       const draft = await makeEmailDraft(to, text, image), imageUrl = URL.createObjectURL(image);
       state.share = { recipient: to, image, imageUrl, text, subject, draft };
       $('email-to').textContent = to; $('email-preview').src = imageUrl;
@@ -285,7 +281,7 @@ function events() {
 createMap(); renderPins(); events();
 // Start instantly from the last known spot, then get a fresh GPS fix every time the app opens or returns
 $('map-area').textContent = PLACE; $('map-state-text').textContent = 'PROBIŠTIP';
-$('key-center-label').textContent = 'Town center'; $('coordinates').textContent = coordinates(TOWN); $('accuracy').textContent = 'LOCATION NOT VERIFIED';
+$('coordinates').textContent = coordinates(TOWN); $('accuracy').textContent = 'LOCATION NOT VERIFIED';
 setGate(state.resident);
 const autoLocate = () => navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state !== 'denied' && !$('locate').disabled) locate(); }).catch(() => {});
 autoLocate();

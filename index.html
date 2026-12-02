@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5f5ef">
-  <meta name="description" content="A satellite field map for marking places and sharing the 10 km around you.">
+  <meta name="description" content="A satellite map of Probištip for marking places and sharing them.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Fieldmark — Satellite pinboard</title>
@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
   <link rel="stylesheet" href="/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/app.js?v=4"></script>
 </head>
 <body>
   <header class="topbar">
@@ -36,7 +36,7 @@
       <section class="intro">
         <p class="eyebrow"><span class="index-dot"></span> YOUR FIELD WORKSPACE</p>
         <h1>Field map<span>.</span></h1>
-        <p>Mark places that matter and share a snapshot of the <strong>10 km</strong> around you.</p>
+        <p>Mark places that matter in <strong>Probištip</strong> and share a satellite snapshot of the town.</p>
       </section>
 
       <section class="pin-panel" aria-labelledby="pins-heading">
@@ -44,7 +44,7 @@
           <div class="section-title"><h2 id="pins-heading">Map pins</h2><span class="count" id="pin-count">03</span></div>
           <button class="button button-coral" id="add-pin"><svg><use href="/icons.svg#plus"/></svg>Add pin</button>
         </div>
-        <p id="pin-mode" class="pin-mode" hidden>Tap the map inside the 10 km ring to place a pin. <button type="button" id="cancel-pin">Cancel</button></p>
+        <p id="pin-mode" class="pin-mode" hidden>Tap the map to place a pin. <button type="button" id="cancel-pin">Cancel</button></p>
         <div class="pin-list" id="pin-list" aria-live="polite"></div>
         <p class="pin-caption" id="pin-caption"><svg><use href="/icons.svg#info"/></svg> Sample pins shown until you add your own.</p>
       </section>
@@ -83,14 +83,12 @@
         <div class="compass" title="Map oriented north" aria-hidden="true"><span>N</span><svg viewBox="0 0 24 24"><path d="m12 3 6 17-6-4-6 4z"/><path d="M12 3v13l-6 4z"/></svg></div>
         <div class="map-controls" aria-label="Map navigation">
           <div class="zoom-stack"><button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in"><svg><use href="/icons.svg#plus"/></svg></button><button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg><use href="/icons.svg#minus"/></svg></button></div>
-          <button type="button" class="recenter" id="recenter" title="Fit the 10 km radius" aria-label="Fit the 10 km radius"><svg><use href="/icons.svg#target"/></svg></button>
+          <button type="button" class="recenter" id="recenter" title="Show the whole town" aria-label="Show the whole town"><svg><use href="/icons.svg#target"/></svg></button>
         </div>
-        <div class="map-key"><div><span class="key-ring"></span> 10 km radius</div><div><span class="key-center"></span> <span id="key-center-label">Demo center</span></div></div>
         <div class="map-note" id="map-note" role="status" hidden></div>
       </div>
       <footer class="map-footer">
         <p><svg><use href="/icons.svg#target"/></svg><span id="coordinates">37.7749° N &nbsp; 122.4194° W</span></p>
-        <p class="footer-radius"><span class="key-ring"></span><strong>10 KM</strong><span>SEARCH RADIUS</span></p>
         <p id="accuracy">PREVIEW LOCATION</p>
       </footer>
     </section>
@@ -115,11 +113,11 @@
   <dialog id="email-dialog" aria-labelledby="email-dialog-title">
     <div class="dialog-content email-content">
       <button type="button" class="icon-button dialog-close" data-close="email-dialog" aria-label="Close"><svg><use href="/icons.svg#x"/></svg></button>
-      <p class="eyebrow"><span class="index-dot"></span> 10 KM SATELLITE SNAPSHOT</p>
+      <p class="eyebrow"><span class="index-dot"></span> SATELLITE SNAPSHOT</p>
       <h2 id="email-dialog-title">Your snapshot is ready</h2>
       <p class="dialog-sub">Nothing has been sent yet. Send the snapshot from your email app.</p>
       <div class="email-recipient"><span class="field-label">TO</span><strong id="email-to"></strong><button class="icon-button" id="copy-recipient" type="button" aria-label="Copy recipient" title="Copy recipient"><svg><use href="/icons.svg#copy"/></svg></button></div>
-      <img id="email-preview" alt="Satellite snapshot of the full 10 km radius with map pins">
+      <img id="email-preview" alt="Satellite snapshot of Probištip with map pins">
       <p class="email-help" id="email-help"></p>
       <div class="email-actions">
         <button class="button button-dark" id="share-image" type="button"><svg><use href="/icons.svg#send"/></svg>Share image to Mail</button>

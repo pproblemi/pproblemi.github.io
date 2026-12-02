@@ -57,6 +57,11 @@ const D = {
   'You appear to be outside Probištip. This map is only for residents of the town.': 'Изгледа дека си надвор од Пробиштип. Оваа мапа е само за жителите на градот.',
   'This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.': 'Оваа мапа е само за жителите на Пробиштип. Дозволи локација додека си во градот за да ги отклучиш пиновите и споделувањето.',
   'That place is outside Probištip.': 'Тоа место е надвор од Пробиштип.',
+  'Mark places that matter in': 'Означи места што ти значат во', 'Probištip': 'Пробиштип', 'and share a satellite snapshot of the town.': 'и сподели сателитска слика од градот.',
+  'Tap the map to place a pin.': 'Допри ја мапата за да поставиш пин.', 'Show the whole town': 'Прикажи го целиот град', 'SATELLITE SNAPSHOT': 'САТЕЛИТСКА СЛИКА',
+  'Satellite snapshot of Probištip with map pins': 'Сателитска слика на Пробиштип со пинови', 'Mark a spot in Probištip.': 'Означи место во Пробиштип.',
+  'Choose a spot inside Probištip.': 'Избери место во Пробиштип.', 'Tap the map to drop a pin.': 'Допри ја мапата за да спуштиш пин.',
+  'Capturing the satellite image of the town…': 'Снимање на сателитската слика на градот…', 'Fieldmark - Probištip satellite snapshot': 'Fieldmark - сателитска слика од Пробиштип',
   'Refining your location…': 'Прецизирање на локацијата…',
 };
 const R = [
