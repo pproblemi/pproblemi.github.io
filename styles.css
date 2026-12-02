@@ -196,3 +196,22 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .map-heading-group > div { min-width: 0; }
 .map-header p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
 @media (max-width: 760px) { .topbar { height: calc(63px + env(safe-area-inset-top)); } .toast { bottom: calc(12px + env(safe-area-inset-bottom)); } html { -webkit-text-size-adjust: 100%; } }
+.tool-btn { width: auto; min-width: 34px; padding: 0 9px; font-size: 12px; font-weight: 800; }
+:root[data-theme='dark'] { color-scheme: dark; --paper: #14160f; --white: #1c1f17; --ink: #ecede4; --muted: #a6a99b; --line: #30332a; --coral-soft: #4a2b22; }
+[data-theme='dark'] input, [data-theme='dark'] textarea { background: #262a20; border-color: #3a3e33; }
+[data-theme='dark'] .pin-row { background: #23261d; border-color: #33372b; }
+[data-theme='dark'] .pin-row:hover, [data-theme='dark'] .pin-row:focus-visible { background: #3a2a24; border-color: #6a4034; }
+[data-theme='dark'] .count, [data-theme='dark'] .map-state { background: #2a2e23; border-color: #3a3e33; color: #c9cbbd; }
+[data-theme='dark'] .button-outline, [data-theme='dark'] .icon-button { background: #262a20; border-color: #3a3e33; color: var(--ink); }
+[data-theme='dark'] .button-outline:hover, [data-theme='dark'] .icon-button:hover { background: #30342a; }
+[data-theme='dark'] .button-dark { background: #e9eadf; color: #1c1f17; }
+[data-theme='dark'] .button-dark:hover { background: #fff; }
+[data-theme='dark'] .share-icon, [data-theme='dark'] .map-heading-icon { background: #2a2e23; color: #cfd3bf; }
+[data-theme='dark'] .signal, [data-theme='dark'] .field-label, [data-theme='dark'] .eyebrow, [data-theme='dark'] .map-footer, [data-theme='dark'] .pin-distance { color: #b3b6a8; }
+[data-theme='dark'] .map-footer strong, [data-theme='dark'] .intro strong { color: var(--ink); }
+[data-theme='dark'] .pin-number { background: #4a2b22; color: #ffc4b3; }
+[data-theme='dark'] .pin-mode { color: #ffd0c2; }
+[data-theme='dark'] .button-danger { background: #4a2b22; color: #ffb9a8; }
+[data-theme='dark'] .leaflet-container .leaflet-control-attribution { background: #1c1f17d9; color: #cfd3bf; }
+[data-theme='dark'] .leaflet-control-attribution a { color: #cfd3bf; }
+[data-theme='dark'] .form-error { color: #ffa38f; }

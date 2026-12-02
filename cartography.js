@@ -1,3 +1,4 @@
+const T = (s) => (globalThis.__tr ? globalThis.__tr(s) : s);
 export const radiusMeters = 10000, latitudeLimit = 85;
 export const satelliteCredits = 'Imagery © Esri, Maxar, Earthstar Geographics';
 export const streetCredits = '© Esri, HERE, Garmin, OpenStreetMap contributors';
@@ -32,8 +33,8 @@ export const coordinates = (p) => `${Math.abs(p.lat).toFixed(4)}° ${p.lat >= 0 
 export const validRecipient = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length <= 254;
 export function emailText(center, pins, demo, place = '') {
   const g = (p) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
-  let t = `Fieldmark - 10 km satellite snapshot${demo ? ' (demo area)' : ''}\n${place ? place + '\n' : ''}Center: ${center.lat.toFixed(5)}, ${center.lng.toFixed(5)}\n${g(center)}\n\n`;
-  t += pins.length ? 'Pins:\n\n' : 'No pins inside the radius.\n';
+  let t = `${T('Fieldmark - 10 km satellite snapshot')}${demo ? ' (demo area)' : ''}\n${place ? place + '\n' : ''}${T('Center:')} ${center.lat.toFixed(5)}, ${center.lng.toFixed(5)}\n${g(center)}\n\n`;
+  t += pins.length ? T('Pins:') + '\n\n' : T('No pins inside the radius.') + '\n';
   pins.forEach((p, i) => { t += `${i + 1}. ${p.name}${p.description ? ' - ' + p.description : ''}\n   ${p.place ? p.place + '\n   ' : ''}${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}\n   ${g(p)}\n\n`; });
   return t;
 }
@@ -65,7 +66,7 @@ export async function captureSatellite(center, pins, demo) {
     }
   }
   const done = await Promise.all(jobs);
-  if (!done.some((d) => d.im && d.name === 'imagery')) throw new Error('Could not load satellite tiles. Check your connection and try again.');
+  if (!done.some((d) => d.im && d.name === 'imagery')) throw new Error(T('Could not load satellite tiles. Check your connection and try again.'));
   for (const name of ['imagery', 'roads', 'labels']) for (const d of done) if (d.im && d.name === name) g.drawImage(d.im, d.x, d.y, 256, 256);
   g.setLineDash([14, 10]); g.lineWidth = 4; g.strokeStyle = '#ffbc73'; g.beginPath(); g.arc(S / 2, S / 2, rpx, 0, 7); g.stroke(); g.setLineDash([]);
   g.fillStyle = '#ef694f'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(S / 2, S / 2, 9, 0, 7); g.fill(); g.stroke();
@@ -76,7 +77,7 @@ export async function captureSatellite(center, pins, demo) {
     g.fillStyle = '#231b17'; g.fillText(String(i + 1), x, y + 1);
   });
   g.fillStyle = '#242c23e6'; g.fillRect(0, S - 34, S, 34); g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = '14px sans-serif';
-  g.fillText(`10 km radius · ${coordinates(center)}${demo ? ' · DEMO AREA' : ''} · ${satelliteCredits}`, 12, S - 17);
+  g.fillText(`${T('10 km radius')} · ${coordinates(center)}${demo ? ' · DEMO AREA' : ''} · ${satelliteCredits}`, 12, S - 17);
   const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
   return new File([blob], 'fieldmark-10km.png', { type: 'image/png' });
 }

@@ -1,3 +1,4 @@
+import './i18n.js';
 import {
   captureSatellite, coordinates, distance, emailText, latitudeLimit, makeEmailDraft, nearLongitude,
   radiusMeters, ringPoints, satelliteCredits, streetCredits, tiles, tileUrl, validRecipient, wrapLongitude,
@@ -13,7 +14,7 @@ const samples = [
 ];
 const saved = store.get('fm_center', null);
 const state = { center: saved || { lat: 37.7749, lng: -122.4194 }, live: !!saved, pins: store.get('fm_pins', []), markers: new Map(), placing: false, editing: null, share: null, place: store.get('fm_place', '') };
-let map, pinLayer, radiusLayer, satelliteLayer, streetLayer, toastTimer, noteTimer, activeStyle = 'satellite';
+let accCircle, map, pinLayer, radiusLayer, satelliteLayer, streetLayer, toastTimer, noteTimer, activeStyle = 'satellite';
 
 function textError(id, m = '') { const t = $(id); t.textContent = m; t.hidden = !m; }
 function toast(m) { clearTimeout(toastTimer); textError('toast', m); toastTimer = setTimeout(() => textError('toast'), 5800); }
@@ -28,7 +29,7 @@ const pinPoint = (p) => [p.lat, nearLongitude(p.lng, state.center.lng)];
 // Town, neighbourhood and street names (OpenStreetMap)
 async function lookup(lat, lng) {
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=en&lat=${lat}&lon=${lng}`);
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=${window.__lang || 'mk'},en&lat=${lat}&lon=${lng}`);
     const a = (await r.json()).address || {};
     const area = a.neighbourhood || a.quarter || a.suburb || a.city_district || a.hamlet || '';
     const town = a.city || a.town || a.village || a.municipality || a.county || '';
@@ -109,7 +110,7 @@ function createMap() {
   map.attributionControl.setPrefix(false);
   map.createPane('reference'); map.getPane('reference').style.zIndex = '340'; map.getPane('reference').style.pointerEvents = 'none';
   const layer = (n, o = {}) => L.tileLayer(tileUrl(n), { maxZoom: 19, crossOrigin: true, ...o });
-  const imagery = layer(tiles.imagery, { attribution: satelliteCredits });
+  const imagery = layer(tiles.imagery, { attribution: satelliteCredits, maxNativeZoom: 18 });
   streetLayer = layer(tiles.streets, { attribution: streetCredits });
   satelliteLayer = L.layerGroup([imagery, layer(tiles.roads, { pane: 'reference', zIndex: 1 }), layer(tiles.labels, { pane: 'reference', zIndex: 2 })]).addTo(map);
   for (const b of [imagery, streetLayer]) b.on('tileerror', () => { if (!state.placing) mapNote('Some map tiles could not load. Check your connection.', true); });
@@ -121,7 +122,7 @@ function createMap() {
 
 // Move the whole app to a new center (GPS fix, search result, or last known spot)
 function setCenter(c, label, accuracy = '') {
-  state.center = c; state.live = true; store.set('fm_center', c); cancelPlacing();
+  accCircle?.remove(); accCircle = null; state.center = c; state.live = true; store.set('fm_center', c); cancelPlacing();
   $('signal').classList.add('active'); $('map-state').classList.add('active');
   $('signal-text').textContent = 'Location on'; $('map-state-text').textContent = label;
   $('key-center-label').textContent = label === 'GPS FIX' ? 'You are here' : 'Map center';
@@ -137,18 +138,30 @@ function locate() {
   const b = $('locate'); b.disabled = true; b.querySelector('span').textContent = 'Locating…';
   $('signal').classList.add('loading'); $('signal-text').textContent = 'Finding location';
   const finish = () => { b.disabled = false; b.querySelector('span').textContent = state.live ? 'Update location' : 'Locate me'; $('signal').classList.remove('loading'); $('signal-text').textContent = state.live ? 'Location on' : 'Location off'; };
-  navigator.geolocation.getCurrentPosition((pos) => {
+  let best = null, first = null, id = null, timer = null;
+  const stop = () => { if (id !== null) navigator.geolocation.clearWatch(id); id = null; clearTimeout(timer); };
+  const fmt = (a) => (a >= 1000 ? `${(a / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(a))} m`);
+  const show = (pos, last) => {
     const { latitude, longitude, accuracy } = pos.coords;
-    finish();
     if (Math.abs(latitude) + 0.09 > latitudeLimit) { toast('This satellite map does not cover the full 10 km at your latitude.'); return; }
-    const est = accuracy >= 1000 ? `${(accuracy / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(accuracy))} m`;
-    setCenter({ lat: latitude, lng: wrapLongitude(longitude) }, 'GPS FIX', `ACCURACY ±${est}`);
-    toast(`Map centered on your location. Estimated accuracy: ±${est}.`);
+    const c = { lat: latitude, lng: wrapLongitude(longitude) };
+    setCenter(c, 'GPS FIX', `ACCURACY ±${fmt(accuracy)}`);
+    map?.setView(toLeaflet(c), 17, { animate: false });
+    if (map) accCircle = L.circle(toLeaflet(c), { radius: accuracy, color: '#5aa9ff', weight: 1, fillColor: '#5aa9ff', fillOpacity: 0.16, interactive: false }).addTo(map);
+    if (last) toast(accuracy > 30 ? `Low GPS accuracy (±${fmt(accuracy)}). Step outside or wait a few seconds for a better fix.` : `Map centered on your location. Estimated accuracy: ±${fmt(accuracy)}.`);
+  };
+  const end = () => { stop(); finish(); if (best && best !== first) show(best, true); else if (best) show(best, true); };
+  timer = setTimeout(end, 25000);
+  id = navigator.geolocation.watchPosition((pos) => {
+    if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos;
+    if (!first) { first = pos; finish(); if (pos.coords.accuracy > 8) { show(pos, false); toast('Refining your location…'); } }
+    if (pos.coords.accuracy <= 8) end();
   }, (err) => {
-    finish();
+    if (first) return;
+    stop(); finish();
     toast(err.code === 1 ? 'Location is blocked. Allow it for this site in your browser and phone settings, then tap Locate me. You can also search a town below.'
       : err.code === 3 ? 'Location timed out. Try again with better reception.' : 'Your device could not determine its location. Check that location services are on.');
-  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 18000 });
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
 
 function cancelPlacing() {
@@ -183,7 +196,7 @@ function events() {
     e.preventDefault(); const q = $('find-q').value.trim(); if (!q) return;
     textError('find-error'); busy($('find-form').querySelector('button'), true, '…');
     try {
-      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=${encodeURIComponent(q)}`)).json();
+      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=${window.__lang || 'mk'},en&q=${encodeURIComponent(q)}`)).json();
       if (!r.length) throw new Error(`Nothing found for "${q}".`);
       setCenter({ lat: parseFloat(r[0].lat), lng: wrapLongitude(parseFloat(r[0].lon)) }, 'SEARCHED');
     } catch (err) { textError('find-error', err.message || 'Search failed. Check your connection.'); }
