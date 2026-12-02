@@ -52,6 +52,11 @@ const D = {
   'FIND A TOWN OR ADDRESS': 'ПРЕБАРАЈ ГРАД ИЛИ АДРЕСА', 'Town, street or place': 'Град, улица или место', 'Go': 'Оди', 'Search failed. Check your connection.': 'Пребарувањето не успеа. Провери ја врската.',
   'Could not load satellite tiles. Check your connection and try again.': 'Сателитските плочки не се вчитаа. Провери ја врската и обиди се повторно.',
   'Pins:': 'Пинови:', 'No pins inside the radius.': 'Нема пинови во радиусот.', 'Center:': 'Центар:', 'Fieldmark - 10 km satellite snapshot': 'Fieldmark - сателитска слика од 10 км',
+  'Probištip, North Macedonia': 'Пробиштип, Северна Македонија', 'PROBIŠTIP': 'ПРОБИШТИП', 'Town center': 'Центар на градот',
+  'LOCATION NOT VERIFIED': 'ЛОКАЦИЈАТА НЕ Е ПОТВРДЕНА', 'RESIDENT VERIFIED': 'ПОТВРДЕН ЖИТЕЛ', 'OUTSIDE PROBIŠTIP': 'НАДВОР ОД ПРОБИШТИП',
+  'You appear to be outside Probištip. This map is only for residents of the town.': 'Изгледа дека си надвор од Пробиштип. Оваа мапа е само за жителите на градот.',
+  'This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.': 'Оваа мапа е само за жителите на Пробиштип. Дозволи локација додека си во градот за да ги отклучиш пиновите и споделувањето.',
+  'That place is outside Probištip.': 'Тоа место е надвор од Пробиштип.',
   'Refining your location…': 'Прецизирање на локацијата…',
 };
 const R = [

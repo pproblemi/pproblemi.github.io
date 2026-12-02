@@ -7,14 +7,11 @@ import {
 const $ = (id) => document.getElementById(id);
 const icon = (n) => `<svg aria-hidden="true"><use href="/icons.svg#${n}"/></svg>`;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const samples = [
-  { id: 'lands-end', name: 'Lands End Lookout', description: 'Coastal trail and ocean views', lat: 37.781, lng: -122.511, demo: true },
-  { id: 'dolores', name: 'Dolores Park', description: 'Meet at the top of the hill', lat: 37.7596, lng: -122.4269, demo: true },
-  { id: 'pier-39', name: 'Pier 39', description: 'Waterfront meeting spot', lat: 37.8097, lng: -122.4101, demo: true },
-];
-const saved = store.get('fm_center', null);
-const state = { center: saved || { lat: 37.7749, lng: -122.4194 }, live: !!saved, pins: store.get('fm_pins', []), markers: new Map(), placing: false, editing: null, share: null, place: store.get('fm_place', '') };
-let accCircle, map, pinLayer, radiusLayer, satelliteLayer, streetLayer, toastTimer, noteTimer, activeStyle = 'satellite';
+const samples = [];
+const TOWN = { lat: 42.0031, lng: 22.1786 }; // Probištip, North Macedonia
+const PLACE = window.__lang === 'en' ? 'Probištip, North Macedonia' : 'Пробиштип, Северна Македонија';
+const state = { center: TOWN, live: true, me: null, resident: store.get('fm_res', false), pins: store.get('fm_pins', []), markers: new Map(), placing: false, editing: null, share: null, place: PLACE };
+let accCircle, meMarker, map, pinLayer, radiusLayer, satelliteLayer, streetLayer, toastTimer, noteTimer, activeStyle = 'satellite';
 
 function textError(id, m = '') { const t = $(id); t.textContent = m; t.hidden = !m; }
 function toast(m) { clearTimeout(toastTimer); textError('toast', m); toastTimer = setTimeout(() => textError('toast'), 5800); }
@@ -116,21 +113,29 @@ function createMap() {
   for (const b of [imagery, streetLayer]) b.on('tileerror', () => { if (!state.placing) mapNote('Some map tiles could not load. Check your connection.', true); });
   radiusLayer = L.layerGroup().addTo(map); pinLayer = L.layerGroup().addTo(map);
   drawRadius(); fitRadius();
+  const lim = L.latLngBounds(ringPoints(state.center).map(toLeaflet)).pad(0.04);
+  map.options.maxBoundsViscosity = 1; map.setMaxBounds(lim); map.setMinZoom(Math.max(8, map.getBoundsZoom(lim, true)));
   map.on('click', (e) => { if (state.placing) placeAt(e.latlng); });
   new ResizeObserver(() => map.invalidateSize({ pan: false })).observe($('map-frame'));
 }
 
-// Move the whole app to a new center (GPS fix, search result, or last known spot)
+function setGate(ok) {
+  state.resident = ok; store.set('fm_res', ok);
+  const n = $('lock-note'); if (n) n.hidden = ok;
+  for (const id of ['add-pin', 'prepare-email', 'find-q']) { const e = $(id); if (e) e.disabled = !ok; }
+  const g = document.querySelector('#find-form button'); if (g) g.disabled = !ok;
+}
+// The user's own position: unlocks pins and sharing only when it is inside the 10 km area around Probištip
 function setCenter(c, label, accuracy = '') {
-  accCircle?.remove(); accCircle = null; state.center = c; state.live = true; store.set('fm_center', c); cancelPlacing();
-  $('signal').classList.add('active'); $('map-state').classList.add('active');
-  $('signal-text').textContent = 'Location on'; $('map-state-text').textContent = label;
-  $('key-center-label').textContent = label === 'GPS FIX' ? 'You are here' : 'Map center';
-  $('coordinates').textContent = coordinates(c);
-  $('accuracy').textContent = accuracy;
-  drawRadius(); fitRadius(); renderPins();
-  $('map-area').textContent = state.place || 'Finding town…';
-  lookup(c.lat, c.lng).then((p) => { state.place = p.area; store.set('fm_place', p.area); $('map-area').textContent = p.area || 'Your area'; });
+  accCircle?.remove(); accCircle = null; meMarker?.remove(); meMarker = null; cancelPlacing();
+  const inside = distance(TOWN, c) <= radiusMeters;
+  $('signal').classList.add('active'); $('signal-text').textContent = 'Location on';
+  $('map-state').classList.toggle('active', inside); $('map-state-text').textContent = inside ? 'RESIDENT VERIFIED' : 'OUTSIDE PROBIŠTIP';
+  $('coordinates').textContent = coordinates(c); $('accuracy').textContent = accuracy;
+  setGate(inside);
+  if (inside && map) meMarker = L.circleMarker(toLeaflet(c), { radius: 8, color: '#fff', weight: 3, fillColor: '#2f7df6', fillOpacity: 1, interactive: false }).addTo(map);
+  renderPins();
+  if (!inside) toast('You appear to be outside Probištip. This map is only for residents of the town.');
 }
 
 function locate() {
@@ -146,9 +151,9 @@ function locate() {
     if (Math.abs(latitude) + 0.09 > latitudeLimit) { toast('This satellite map does not cover the full 10 km at your latitude.'); return; }
     const c = { lat: latitude, lng: wrapLongitude(longitude) };
     setCenter(c, 'GPS FIX', `ACCURACY ±${fmt(accuracy)}`);
-    map?.setView(toLeaflet(c), 17, { animate: false });
-    if (map) accCircle = L.circle(toLeaflet(c), { radius: accuracy, color: '#5aa9ff', weight: 1, fillColor: '#5aa9ff', fillOpacity: 0.16, interactive: false }).addTo(map);
-    if (last) toast(accuracy > 30 ? `Low GPS accuracy (±${fmt(accuracy)}). Step outside or wait a few seconds for a better fix.` : `Map centered on your location. Estimated accuracy: ±${fmt(accuracy)}.`);
+    if (state.resident) map?.setView(toLeaflet(c), 17, { animate: false });
+    if (map && state.resident) accCircle = L.circle(toLeaflet(c), { radius: accuracy, color: '#5aa9ff', weight: 1, fillColor: '#5aa9ff', fillOpacity: 0.16, interactive: false }).addTo(map);
+    if (last && state.resident) toast(accuracy > 30 ? `Low GPS accuracy (±${fmt(accuracy)}). Step outside or wait a few seconds for a better fix.` : `Map centered on your location. Estimated accuracy: ±${fmt(accuracy)}.`);
   };
   const end = () => { stop(); finish(); if (best && best !== first) show(best, true); else if (best) show(best, true); };
   timer = setTimeout(end, 25000);
@@ -192,13 +197,18 @@ function events() {
   const find = document.createElement('section'); find.className = 'share-card'; find.style.order = '0';
   find.innerHTML = '<label class="field-label" for="find-q">FIND A TOWN OR ADDRESS</label><form id="find-form" style="display:flex;gap:8px"><input id="find-q" maxlength="120" required placeholder="Town, street or place"><button class="button button-dark" type="submit"><span>Go</span></button></form><p class="form-error" id="find-error" hidden></p>';
   document.querySelector('.pin-panel').before(find);
+  const lock = document.createElement('section'); lock.className = 'share-card'; lock.id = 'lock-note'; lock.style.order = '0';
+  lock.innerHTML = '<p class="form-error" style="margin:0">This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.</p>';
+  find.before(lock);
   $('find-form').addEventListener('submit', async (e) => {
     e.preventDefault(); const q = $('find-q').value.trim(); if (!q) return;
     textError('find-error'); busy($('find-form').querySelector('button'), true, '…');
     try {
-      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=${window.__lang || 'mk'},en&q=${encodeURIComponent(q)}`)).json();
+      const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=${window.__lang || 'mk'},en&countrycodes=mk&viewbox=22.05,42.1,22.31,41.91&bounded=1&q=${encodeURIComponent(q)}`)).json();
       if (!r.length) throw new Error(`Nothing found for "${q}".`);
-      setCenter({ lat: parseFloat(r[0].lat), lng: wrapLongitude(parseFloat(r[0].lon)) }, 'SEARCHED');
+      const p = { lat: parseFloat(r[0].lat), lng: parseFloat(r[0].lon) };
+      if (distance(TOWN, p) > radiusMeters) throw new Error('That place is outside Probištip.');
+      map.setView(toLeaflet(p), 17);
     } catch (err) { textError('find-error', err.message || 'Search failed. Check your connection.'); }
     finally { busy($('find-form').querySelector('button'), false, 'Go'); }
   });
@@ -211,6 +221,7 @@ function events() {
   $('add-pin').setAttribute('aria-pressed', 'false');
   $('add-pin').addEventListener('click', () => {
     if (!map) { toast('The map needs to load before you can place a pin.'); return; }
+    if (!state.resident) { toast('This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.'); return; }
     if (state.placing) { cancelPlacing(); return; }
     map.closePopup(); fitRadius(); state.placing = true;
     $('add-pin').setAttribute('aria-pressed', 'true'); $('pin-mode').hidden = false; $('map').classList.add('map-placing'); mapNote('Tap inside the ring to drop a pin.');
@@ -273,7 +284,9 @@ function events() {
 
 createMap(); renderPins(); events();
 // Start instantly from the last known spot, then get a fresh GPS fix every time the app opens or returns
-if (saved) setCenter(saved, 'LAST KNOWN');
+$('map-area').textContent = PLACE; $('map-state-text').textContent = 'PROBIŠTIP';
+$('key-center-label').textContent = 'Town center'; $('coordinates').textContent = coordinates(TOWN); $('accuracy').textContent = 'LOCATION NOT VERIFIED';
+setGate(state.resident);
 const autoLocate = () => navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state !== 'denied' && !$('locate').disabled) locate(); }).catch(() => {});
 autoLocate();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoLocate(); });
