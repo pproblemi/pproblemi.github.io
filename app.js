@@ -178,7 +178,7 @@ function openPinEditor(pin, existing = false) {
   $('pin-dialog-title').textContent = existing ? 'Edit pin' : 'Add a pin';
   $('pin-coordinates').textContent = (pin.place ? pin.place + ' · ' : '') + coordinates(pin);
   $('pin-name').value = pin.name || ''; $('pin-description').value = pin.description || '';
-  $('delete-pin').hidden = !existing; $('delete-pin').textContent = 'Delete pin';
+  $('delete-pin').hidden = !existing; $('delete-pin').dataset.armed = ''; $('delete-pin').textContent = 'Delete pin';
   textError('pin-error'); $('pin-dialog').showModal(); $('pin-name').focus();
 }
 function download(file) {
@@ -237,7 +237,8 @@ function events() {
     if (!pin.place) lookup(pin.lat, pin.lng).then((p) => { pin.place = p.short; savePins(); renderPins(); });
   });
   $('delete-pin').addEventListener('click', () => {
-    const b = $('delete-pin'); if (b.textContent !== 'Confirm delete') { b.textContent = 'Confirm delete'; return; }
+    const b = $('delete-pin'); if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Confirm delete'; return; }
+    b.dataset.armed = '';
     state.pins = state.pins.filter((p) => p.id !== state.editing.id); savePins(); renderPins(); $('pin-dialog').close(); toast('Pin deleted.');
   });
 
