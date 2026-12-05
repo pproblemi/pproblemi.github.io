@@ -1,6 +1,7 @@
 import cfg from './config.js';
 const enabled = Boolean(cfg.url && cfg.anonKey);
 let sb = null, user = null, profile = null, notice = '';
+const diag = { ready: false, importError: '', lastError: '' };
 const listeners = [];
 const fire = () => listeners.forEach((f) => { try { f(); } catch {} });
 async function setUser(u) {
@@ -24,11 +25,12 @@ const friendly = (m = '') => /row-level security/i.test(m) ? 'Not allowed. Your 
   : /permission denied/i.test(m) ? 'The database is missing permissions. Run setup.sql again.'
   : /jwt|expired/i.test(m) ? 'Your login expired. Please sign in again.'
   : /check constraint/i.test(m) ? 'That spot or text is not allowed.' : m;
-const must = ({ data, error }) => { if (error) throw new Error(friendly(error.message)); return data; };
+const must = ({ data, error }) => { if (error) { diag.lastError = error.message; throw new Error(friendly(error.message)); } return data; };
 export const cloud = {
   enabled,
   get user() { return user; },
   get profile() { return profile; },
+  get diag() { return diag; },
   get notice() { const n = notice; notice = ''; return n; },
   onChange(f) { listeners.push(f); },
   async init() {
@@ -38,9 +40,10 @@ export const cloud = {
       sb = createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'fieldmark-auth', storage: window.localStorage } });
       try { navigator.storage?.persist?.(); } catch {}
       const { data } = await sb.auth.getSession();
+      diag.ready = true;
       await setUser(data.session?.user);
       sb.auth.onAuthStateChange((_e, s) => { if ((s?.user?.id || null) !== (user?.id || null)) setTimeout(() => setUser(s?.user), 0); });
-    } catch { sb = null; }
+    } catch (e) { sb = null; diag.importError = String((e && e.message) || e); }
   },
   async signIn(email, password) { must(await sb.auth.signInWithPassword({ email, password })); },
   async signUp(email, password) { must(await sb.auth.signUp({ email, password })); },

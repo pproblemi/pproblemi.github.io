@@ -3,7 +3,7 @@ import {
   captureSatellite, coordinates, distance, emailText, latitudeLimit, makeEmailDraft, nearLongitude,
   radiusMeters, ringPoints, satelliteCredits, streetCredits, tiles, tileUrl, validRecipient, wrapLongitude,
 } from './cartography.js?v=5';
-import { cloud } from './cloud.js?v=8';
+import { cloud } from './cloud.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const icon = (n) => `<svg aria-hidden="true"><use href="/icons.svg#${n}"/></svg>`;
@@ -50,7 +50,7 @@ function canInteract() {
 }
 async function refresh() {
   if (!cloud.enabled) return;
-  try { state.pins = await cloud.pins(); renderPins(); } catch (e) { toast('Could not load shared pins: ' + e.message); }
+  try { state.pins = await cloud.pins(); renderPins(); } catch (e) { toast('Could not load shared pins: ' + e.message); } finally { renderDiag(); }
 }
 async function loadComments(pin) {
   const box = boxes.get(pin.id); if (!box) return;
@@ -343,6 +343,10 @@ createMap(); renderPins(); events();
 $('map-area').textContent = PLACE; $('map-state-text').textContent = 'PROBIŠTIP';
 $('coordinates').textContent = coordinates(TOWN); $('accuracy').textContent = 'LOCATION NOT VERIFIED';
 setGate(state.resident);
+function renderDiag() {
+  const e = $('diag'); if (!e) return; const d = cloud.diag;
+  e.textContent = [`Server: ${d.ready ? 'connected' : 'NOT connected'}${d.importError ? ' (' + d.importError + ')' : ''}`, `Account: ${cloud.user?.email || 'signed out'}`, `Approved: ${cloud.profile?.approved ? 'yes' : 'no'}`, `Pins visible: ${state.pins.length}`, `Last error: ${d.lastError || 'none'}`].join('\n');
+}
 function renderAccount() {
   const box = $('account'); if (!box) return; box.hidden = !cloud.enabled; if (!cloud.enabled) return;
   const u = cloud.user, p = cloud.profile;
@@ -359,6 +363,7 @@ function renderAccount() {
     $('acc-save').addEventListener('click', async () => { const n = $('acc-newname').value.trim(); if (n) try { await cloud.setName(n); } catch (e) { toast(e.message); } });
     $('acc-out').addEventListener('click', () => cloud.signOut());
   }
+  box.insertAdjacentHTML('beforeend', '<pre id="diag" style="margin:10px 0 0;font:10px/1.4 monospace;white-space:pre-wrap;color:var(--muted)"></pre>'); renderDiag();
 }
 cloud.onChange(() => { renderAccount(); refresh(); }); renderAccount(); cloud.init().then(refresh);
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
