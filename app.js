@@ -3,7 +3,7 @@ import {
   captureSatellite, coordinates, distance, emailText, latitudeLimit, makeEmailDraft, nearLongitude,
   radiusMeters, ringPoints, satelliteCredits, streetCredits, tiles, tileUrl, validRecipient, wrapLongitude,
 } from './cartography.js?v=5';
-import { cloud } from './cloud.js?v=5';
+import { cloud } from './cloud.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const icon = (n) => `<svg aria-hidden="true"><use href="/icons.svg#${n}"/></svg>`;
@@ -348,6 +348,7 @@ function renderAccount() {
   const row = 'display:flex;gap:8px;margin-top:9px';
   if (!u) {
     box.innerHTML = `<label class="field-label" for="acc-email">EMAIL</label><input id="acc-email" type="email" autocomplete="email" maxlength="254"><label class="field-label" for="acc-pass" style="margin-top:8px">PASSWORD</label><input id="acc-pass" type="password" autocomplete="current-password" minlength="6" maxlength="72"><div style="${row}"><button class="button button-dark" id="acc-in" type="button"><span>Sign in</span></button><button class="button button-outline" id="acc-up" type="button"><span>Create account</span></button></div><p class="form-error" id="acc-err" hidden></p>`;
+    { const n = cloud.notice; if (n) textError('acc-err', n); }
     const go = (fn, ok) => async () => { textError('acc-err'); try { await fn($('acc-email').value.trim(), $('acc-pass').value); if (ok) toast(ok); } catch (e) { textError('acc-err', e.message); } };
     $('acc-in').addEventListener('click', go((a, b) => cloud.signIn(a, b)));
     $('acc-up').addEventListener('click', go((a, b) => cloud.signUp(a, b), 'Account created. The site owner must approve it before you can post.'));

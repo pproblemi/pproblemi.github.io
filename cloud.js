@@ -1,11 +1,16 @@
 import cfg from './config.js';
 const enabled = Boolean(cfg.url && cfg.anonKey);
-let sb = null, user = null, profile = null;
+let sb = null, user = null, profile = null, notice = '';
 const listeners = [];
 const fire = () => listeners.forEach((f) => { try { f(); } catch {} });
 async function setUser(u) {
   user = u || null; profile = null;
-  if (user) { const { data } = await sb.from('profiles').select('display_name, approved').eq('id', user.id).maybeSingle(); profile = data; }
+  if (user) {
+    const { data, error } = await sb.from('profiles').select('display_name, approved').eq('id', user.id).maybeSingle();
+    profile = data;
+    // Only approved accounts may stay signed in
+    if (!error && !(data && data.approved)) { notice = 'Your account is waiting for approval by the site owner.'; user = null; profile = null; await sb.auth.signOut(); }
+  }
   fire();
 }
 async function shrink(file) {
@@ -20,6 +25,7 @@ export const cloud = {
   enabled,
   get user() { return user; },
   get profile() { return profile; },
+  get notice() { const n = notice; notice = ''; return n; },
   onChange(f) { listeners.push(f); },
   async init() {
     if (!enabled) return;
@@ -28,7 +34,7 @@ export const cloud = {
       sb = createClient(cfg.url, cfg.anonKey);
       const { data } = await sb.auth.getSession();
       await setUser(data.session?.user);
-      sb.auth.onAuthStateChange((_e, s) => { if ((s?.user?.id || null) !== (user?.id || null)) setUser(s?.user); });
+      sb.auth.onAuthStateChange((_e, s) => { if ((s?.user?.id || null) !== (user?.id || null)) setTimeout(() => setUser(s?.user), 0); });
     } catch { sb = null; }
   },
   async signIn(email, password) { must(await sb.auth.signInWithPassword({ email, password })); },
