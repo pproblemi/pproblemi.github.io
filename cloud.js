@@ -20,7 +20,11 @@ async function shrink(file) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that image.'))), 'image/jpeg', 0.82));
 }
-const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+const friendly = (m = '') => /row-level security/i.test(m) ? 'Not allowed. Your account must be approved by the site owner.'
+  : /permission denied/i.test(m) ? 'The database is missing permissions. Run setup.sql again.'
+  : /jwt|expired/i.test(m) ? 'Your login expired. Please sign in again.'
+  : /check constraint/i.test(m) ? 'That spot or text is not allowed.' : m;
+const must = ({ data, error }) => { if (error) throw new Error(friendly(error.message)); return data; };
 export const cloud = {
   enabled,
   get user() { return user; },
@@ -31,7 +35,8 @@ export const cloud = {
     if (!enabled) return;
     try {
       const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/+esm');
-      sb = createClient(cfg.url, cfg.anonKey);
+      sb = createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'fieldmark-auth', storage: window.localStorage } });
+      try { navigator.storage?.persist?.(); } catch {}
       const { data } = await sb.auth.getSession();
       await setUser(data.session?.user);
       sb.auth.onAuthStateChange((_e, s) => { if ((s?.user?.id || null) !== (user?.id || null)) setTimeout(() => setUser(s?.user), 0); });
@@ -42,17 +47,22 @@ export const cloud = {
   async signOut() { await sb.auth.signOut(); },
   async setName(name) { must(await sb.from('profiles').update({ display_name: name }).eq('id', user.id)); profile = { ...profile, display_name: name }; fire(); },
   async pins() {
-    const rows = must(await sb.from('pins').select('*, profiles(display_name), likes(user_id)').order('created_at'));
-    return rows.map((r) => ({
-      id: r.id, user_id: r.user_id, name: r.name, description: r.description, lat: r.lat, lng: r.lng, place: r.place, image_path: r.image_path,
-      image_url: r.image_path ? sb.storage.from('pin-images').getPublicUrl(r.image_path).data.publicUrl : '',
-      author: r.profiles?.display_name || '', likes: r.likes.length, liked: r.likes.some((l) => l.user_id === user?.id),
-    }));
+    const rows = must(await sb.from('pins').select('*').order('created_at'));
+    const likes = must(await sb.from('likes').select('pin_id, user_id'));
+    const names = new Map(must(await sb.from('profiles').select('id, display_name')).map((p) => [p.id, p.display_name]));
+    return rows.map((r) => {
+      const l = likes.filter((x) => x.pin_id === r.id);
+      return {
+        id: r.id, user_id: r.user_id, name: r.name, description: r.description, lat: r.lat, lng: r.lng, place: r.place, image_path: r.image_path,
+        image_url: r.image_path ? sb.storage.from('pin-images').getPublicUrl(r.image_path).data.publicUrl : '',
+        author: names.get(r.user_id) || '', likes: l.length, liked: l.some((x) => x.user_id === user?.id),
+      };
+    });
   },
   async savePin(p, file) {
     let image_path = p.image_path || null;
     if (file) {
-      const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+      const path = `${user.id}/${crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2)}.jpg`;
       must(await sb.storage.from('pin-images').upload(path, await shrink(file), { contentType: 'image/jpeg' }));
       image_path = path;
     }
@@ -66,8 +76,9 @@ export const cloud = {
     return !liked;
   },
   async comments(pinId) {
-    return must(await sb.from('comments').select('body, created_at, profiles(display_name)').eq('pin_id', pinId).order('created_at'))
-      .map((c) => ({ body: c.body, author: c.profiles?.display_name || '' }));
+    const rows = must(await sb.from('comments').select('user_id, body, created_at').eq('pin_id', pinId).order('created_at'));
+    const names = new Map(must(await sb.from('profiles').select('id, display_name')).map((p) => [p.id, p.display_name]));
+    return rows.map((r) => ({ body: r.body, author: names.get(r.user_id) || '' }));
   },
   async addComment(pinId, body) { must(await sb.from('comments').insert({ pin_id: pinId, body })); },
 };

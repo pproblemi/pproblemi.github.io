@@ -3,7 +3,7 @@ import {
   captureSatellite, coordinates, distance, emailText, latitudeLimit, makeEmailDraft, nearLongitude,
   radiusMeters, ringPoints, satelliteCredits, streetCredits, tiles, tileUrl, validRecipient, wrapLongitude,
 } from './cartography.js?v=5';
-import { cloud } from './cloud.js?v=6';
+import { cloud } from './cloud.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 const icon = (n) => `<svg aria-hidden="true"><use href="/icons.svg#${n}"/></svg>`;
@@ -50,7 +50,7 @@ function canInteract() {
 }
 async function refresh() {
   if (!cloud.enabled) return;
-  try { state.pins = await cloud.pins(); renderPins(); } catch { toast('Could not load shared pins. Check your connection.'); }
+  try { state.pins = await cloud.pins(); renderPins(); } catch (e) { toast('Could not load shared pins: ' + e.message); }
 }
 async function loadComments(pin) {
   const box = boxes.get(pin.id); if (!box) return;
@@ -158,9 +158,10 @@ function createMap() {
 
 function setGate(ok) {
   state.resident = ok; store.set('fm_res', ok);
-  const n = $('lock-note'); if (n) n.hidden = ok;
-  for (const id of ['add-pin', 'prepare-email', 'find-q']) { const e = $(id); if (e) e.disabled = !ok; }
-  const g = document.querySelector('#find-form button'); if (g) g.disabled = !ok;
+  const open = cloud.enabled || ok;
+  const n = $('lock-note'); if (n) n.hidden = open;
+  for (const id of ['add-pin', 'prepare-email', 'find-q']) { const e = $(id); if (e) e.disabled = !open; }
+  const g = document.querySelector('#find-form button'); if (g) g.disabled = !open;
 }
 // The user's own position: unlocks pins and sharing only when it is inside the 10 km area around Probištip
 function setCenter(c, label, accuracy = '') {
@@ -172,7 +173,7 @@ function setCenter(c, label, accuracy = '') {
   setGate(inside);
   if (inside && map) meMarker = L.circleMarker(toLeaflet(c), { radius: 8, color: '#fff', weight: 3, fillColor: '#2f7df6', fillOpacity: 1, interactive: false }).addTo(map);
   renderPins();
-  if (!inside) toast('You appear to be outside Probištip. This map is only for residents of the town.');
+  if (!inside && !cloud.enabled) toast('You appear to be outside Probištip. This map is only for residents of the town.');
 }
 
 function locate() {
@@ -261,7 +262,7 @@ function events() {
   $('add-pin').setAttribute('aria-pressed', 'false');
   $('add-pin').addEventListener('click', () => {
     if (!map) { toast('The map needs to load before you can place a pin.'); return; }
-    if (!state.resident) { toast('This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.'); return; }
+    if (!cloud.enabled && !state.resident) { toast('This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.'); return; }
     if (state.placing) { cancelPlacing(); return; }
     if (cloud.enabled && !canInteract()) return;
     map.closePopup(); fitRadius(); state.placing = true;

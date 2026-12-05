@@ -69,9 +69,13 @@ const D = {
   'Add a comment…': 'Додај коментар…', 'Send': 'Испрати', 'No comments yet.': 'Сè уште нема коментари.', 'PHOTO': 'ФОТОГРАФИЈА', 'Saving…': 'Зачувување…',
   'Could not load shared pins. Check your connection.': 'Споделените пинови не се вчитаа. Провери ја врската.', 'Pins are visible to everyone who opens the site.': 'Пиновите се видливи за секој што ја отвора страницата.',
   'Invalid login credentials': 'Погрешна е-пошта или лозинка.',
+  'Not allowed. Your account must be approved by the site owner.': 'Не е дозволено. Профилот мора да го одобри сопственикот на страницата.',
+  'The database is missing permissions. Run setup.sql again.': 'На базата ѝ недостасуваат дозволи. Изврши го setup.sql повторно.',
+  'Your login expired. Please sign in again.': 'Најавата истече. Најави се повторно.', 'That spot or text is not allowed.': 'Тоа место или текст не е дозволен.',
   'Refining your location…': 'Прецизирање на локацијата…',
 };
 const R = [
+  [/^Could not load shared pins: (.*)$/, 'Споделените пинови не се вчитаа: $1'],
   [/^Map centered on your location\. Estimated accuracy: ±(.+)\.$/, 'Мапата е центрирана на твојата локација. Приближна точност: ±$1.'],
   [/^Low GPS accuracy \(±(.+)\)\. Step outside or wait a few seconds for a better fix\.$/, 'Ниска GPS точност (±$1). Излези надвор или почекај неколку секунди за подобра позиција.'],
   [/^ACCURACY ±(.+)$/, 'ТОЧНОСТ ±$1'], [/^Nothing found for "(.*)"\.$/, 'Ништо не е најдено за „$1“.'], [/^(\d+(?:\.\d+)?) km$/, '$1 км'],
