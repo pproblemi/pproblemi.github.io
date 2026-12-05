@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f5ef">
+  <meta name="description" content="A satellite map of Probištip for marking places and sharing them.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Fieldmark — Satellite pinboard</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/app.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script type="module" src="/app.js?v=9"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Fieldmark home">
+      <img src="/icon.svg" alt="" width="38" height="38">
+      <span><strong>Fieldmark<span class="brand-dot">.</span></strong><small>SATELLITE PINBOARD</small></span>
+    </a>
+    <div class="top-actions">
+      <span class="signal" id="signal"><span></span><span id="signal-text">Location off</span></span>
+      <button class="button button-outline locate" id="locate"><svg><use href="/icons.svg#target"/></svg><span>Locate me</span></button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Field tools">
+      <section class="intro">
+        <p class="eyebrow"><span class="index-dot"></span> YOUR FIELD WORKSPACE</p>
+        <h1>Field map<span>.</span></h1>
+        <p>Mark places that matter in <strong>Probištip</strong> and share a satellite snapshot of the town.</p>
+      </section>
+
+      <section class="pin-panel" aria-labelledby="pins-heading">
+        <div class="section-line">
+          <div class="section-title"><h2 id="pins-heading">Map pins</h2><span class="count" id="pin-count">03</span></div>
+          <button class="button button-coral" id="add-pin"><svg><use href="/icons.svg#plus"/></svg>Add pin</button>
+        </div>
+        <p id="pin-mode" class="pin-mode" hidden>Tap the map to place a pin. <button type="button" id="cancel-pin">Cancel</button></p>
+        <div class="pin-list" id="pin-list" aria-live="polite"></div>
+        <p class="pin-caption" id="pin-caption"><svg><use href="/icons.svg#info"/></svg> Sample pins shown until you add your own.</p>
+      </section>
+
+      <section class="share-card" aria-labelledby="share-heading">
+        <div class="share-intro">
+          <span class="share-icon"><svg><use href="/icons.svg#send"/></svg></span>
+          <div><h2 id="share-heading">Share this area</h2><p>Send a satellite snapshot with your pins.</p></div>
+        </div>
+        <form id="share-form">
+          <label class="field-label" for="recipient">RECIPIENT EMAIL</label>
+          <input id="recipient" name="recipient" type="email" autocomplete="email" inputmode="email" placeholder="name@example.com" maxlength="254" required>
+          <button class="button button-dark" id="prepare-email" type="submit"><svg><use href="/icons.svg#mail"/></svg><span>Prepare email</span><svg class="button-arrow"><use href="/icons.svg#arrow"/></svg></button>
+          <p class="form-error" id="share-error" role="alert" hidden></p>
+        </form>
+      </section>
+    </aside>
+
+    <section class="map-card" aria-labelledby="map-heading">
+      <header class="map-header">
+        <div class="map-heading-group">
+          <div class="map-heading-icon"><svg><use href="/icons.svg#map"/></svg></div>
+          <div><h2 id="map-heading">Satellite map</h2><p id="map-area">San Francisco Bay Area, CA</p></div>
+        </div>
+        <div class="map-header-actions">
+          <span class="map-state" id="map-state"><span></span><span id="map-state-text">DEMO AREA</span></span>
+          <button class="icon-button header-download" id="download-map" type="button" title="Download satellite snapshot" aria-label="Download satellite snapshot"><svg><use href="/icons.svg#download"/></svg></button>
+        </div>
+      </header>
+      <div class="map-frame" id="map-frame">
+        <div id="map" aria-label="Interactive satellite map"></div>
+        <div class="layer-picker" aria-label="Map style">
+          <button id="satellite-layer" type="button" aria-pressed="true"><svg><use href="/icons.svg#layers"/></svg>Satellite</button>
+          <button id="street-layer" type="button" aria-pressed="false"><svg><use href="/icons.svg#roads"/></svg>Streets</button>
+        </div>
+        <div class="compass" title="Map oriented north" aria-hidden="true"><span>N</span><svg viewBox="0 0 24 24"><path d="m12 3 6 17-6-4-6 4z"/><path d="M12 3v13l-6 4z"/></svg></div>
+        <div class="map-controls" aria-label="Map navigation">
+          <div class="zoom-stack"><button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in"><svg><use href="/icons.svg#plus"/></svg></button><button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg><use href="/icons.svg#minus"/></svg></button></div>
+          <button type="button" class="recenter" id="recenter" title="Show the whole town" aria-label="Show the whole town"><svg><use href="/icons.svg#target"/></svg></button>
+        </div>
+        <div class="map-note" id="map-note" role="status" hidden></div>
+      </div>
+      <footer class="map-footer">
+        <p><svg><use href="/icons.svg#target"/></svg><span id="coordinates">37.7749° N &nbsp; 122.4194° W</span></p>
+        <p id="accuracy">PREVIEW LOCATION</p>
+      </footer>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <dialog id="pin-dialog" aria-labelledby="pin-dialog-title">
+    <form id="pin-form" class="dialog-content">
+      <button type="button" class="icon-button dialog-close" data-close="pin-dialog" aria-label="Close"><svg><use href="/icons.svg#x"/></svg></button>
+      <p class="eyebrow"><span class="index-dot"></span> FIELD NOTE</p>
+      <h2 id="pin-dialog-title">Add a pin</h2>
+      <p class="dialog-sub" id="pin-coordinates"></p>
+      <label class="field-label" for="pin-name">PIN NAME</label>
+      <input id="pin-name" name="name" maxlength="60" required placeholder="e.g. Trail entrance">
+      <label class="field-label" for="pin-description">DESCRIPTION <small>OPTIONAL</small></label>
+      <textarea id="pin-description" name="description" maxlength="400" rows="3" placeholder="Anything worth remembering about this spot?"></textarea>
+      <p class="form-error" id="pin-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button button-danger" id="delete-pin" type="button" hidden>Delete pin</button><button id="save-pin" class="button button-coral" type="submit"><svg><use href="/icons.svg#pin"/></svg><span>Save pin</span></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="email-dialog" aria-labelledby="email-dialog-title">
+    <div class="dialog-content email-content">
+      <button type="button" class="icon-button dialog-close" data-close="email-dialog" aria-label="Close"><svg><use href="/icons.svg#x"/></svg></button>
+      <p class="eyebrow"><span class="index-dot"></span> SATELLITE SNAPSHOT</p>
+      <h2 id="email-dialog-title">Your snapshot is ready</h2>
+      <p class="dialog-sub">Nothing has been sent yet. Send the snapshot from your email app.</p>
+      <div class="email-recipient"><span class="field-label">TO</span><strong id="email-to"></strong><button class="icon-button" id="copy-recipient" type="button" aria-label="Copy recipient" title="Copy recipient"><svg><use href="/icons.svg#copy"/></svg></button></div>
+      <img id="email-preview" alt="Satellite snapshot of Probištip with map pins">
+      <p class="email-help" id="email-help"></p>
+      <div class="email-actions">
+        <button class="button button-dark" id="share-image" type="button"><svg><use href="/icons.svg#send"/></svg>Share image to Mail</button>
+        <button class="button button-dark" id="email-draft" type="button"><svg><use href="/icons.svg#mail"/></svg>Download addressed draft</button>
+        <button class="button button-outline" id="download-image" type="button"><svg><use href="/icons.svg#download"/></svg>Save PNG</button>
+        <a class="button button-outline" id="open-mail"><svg><use href="/icons.svg#mail"/></svg>Open email</a>
+      </div>
+      <p class="form-error" id="email-error" role="alert" hidden></p>
+    </div>
+  </dialog>
+  <noscript><p class="noscript">Fieldmark needs JavaScript to display the map and find your location.</p></noscript>
+</body>
+</html>
