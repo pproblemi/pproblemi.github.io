@@ -1,0 +1,67 @@
+import cfg from './config.js';
+const enabled = Boolean(cfg.url && cfg.anonKey);
+let sb = null, user = null, profile = null;
+const listeners = [];
+const fire = () => listeners.forEach((f) => { try { f(); } catch {} });
+async function setUser(u) {
+  user = u || null; profile = null;
+  if (user) { const { data } = await sb.from('profiles').select('display_name, approved').eq('id', user.id).maybeSingle(); profile = data; }
+  fire();
+}
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that image.'))), 'image/jpeg', 0.82));
+}
+const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+export const cloud = {
+  enabled,
+  get user() { return user; },
+  get profile() { return profile; },
+  onChange(f) { listeners.push(f); },
+  async init() {
+    if (!enabled) return;
+    try {
+      const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/+esm');
+      sb = createClient(cfg.url, cfg.anonKey);
+      const { data } = await sb.auth.getSession();
+      await setUser(data.session?.user);
+      sb.auth.onAuthStateChange((_e, s) => { if ((s?.user?.id || null) !== (user?.id || null)) setUser(s?.user); });
+    } catch { sb = null; }
+  },
+  async signIn(email, password) { must(await sb.auth.signInWithPassword({ email, password })); },
+  async signUp(email, password) { must(await sb.auth.signUp({ email, password })); },
+  async signOut() { await sb.auth.signOut(); },
+  async setName(name) { must(await sb.from('profiles').update({ display_name: name }).eq('id', user.id)); profile = { ...profile, display_name: name }; fire(); },
+  async pins() {
+    const rows = must(await sb.from('pins').select('*, profiles(display_name), likes(user_id)').order('created_at'));
+    return rows.map((r) => ({
+      id: r.id, user_id: r.user_id, name: r.name, description: r.description, lat: r.lat, lng: r.lng, place: r.place, image_path: r.image_path,
+      image_url: r.image_path ? sb.storage.from('pin-images').getPublicUrl(r.image_path).data.publicUrl : '',
+      author: r.profiles?.display_name || '', likes: r.likes.length, liked: r.likes.some((l) => l.user_id === user?.id),
+    }));
+  },
+  async savePin(p, file) {
+    let image_path = p.image_path || null;
+    if (file) {
+      const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+      must(await sb.storage.from('pin-images').upload(path, await shrink(file), { contentType: 'image/jpeg' }));
+      image_path = path;
+    }
+    const row = { name: p.name, description: p.description, lat: p.lat, lng: p.lng, place: p.place || '', image_path };
+    if (p.id) must(await sb.from('pins').update(row).eq('id', p.id)); else must(await sb.from('pins').insert(row));
+  },
+  async deletePin(id) { must(await sb.from('pins').delete().eq('id', id)); },
+  async toggleLike(pinId, liked) {
+    if (liked) must(await sb.from('likes').delete().eq('pin_id', pinId).eq('user_id', user.id));
+    else must(await sb.from('likes').insert({ pin_id: pinId }));
+    return !liked;
+  },
+  async comments(pinId) {
+    return must(await sb.from('comments').select('body, created_at, profiles(display_name)').eq('pin_id', pinId).order('created_at'))
+      .map((c) => ({ body: c.body, author: c.profiles?.display_name || '' }));
+  },
+  async addComment(pinId, body) { must(await sb.from('comments').insert({ pin_id: pinId, body })); },
+};

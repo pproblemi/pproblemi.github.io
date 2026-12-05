@@ -62,6 +62,13 @@ const D = {
   'Satellite snapshot of Probištip with map pins': 'Сателитска слика на Пробиштип со пинови', 'Mark a spot in Probištip.': 'Означи место во Пробиштип.',
   'Choose a spot inside Probištip.': 'Избери место во Пробиштип.', 'Tap the map to drop a pin.': 'Допри ја мапата за да спуштиш пин.',
   'Capturing the satellite image of the town…': 'Снимање на сателитската слика на градот…', 'Fieldmark - Probištip satellite snapshot': 'Fieldmark - сателитска слика од Пробиштип',
+  'Sign in': 'Најави се', 'Create account': 'Создај профил', 'EMAIL': 'Е-ПОШТА', 'PASSWORD': 'ЛОЗИНКА', 'Sign out': 'Одјави се', 'Signed in as': 'Најавен како',
+  'Display name': 'Име за приказ', 'Save': 'Зачувај', 'Your account is waiting for approval by the site owner.': 'Твојот профил чека одобрување од сопственикот на страницата.',
+  'Sign in with an approved resident account first.': 'Прво најави се со одобрен профил на жител.', 'Sign in with an approved resident account to like and comment.': 'Најави се со одобрен профил на жител за да лајкнеш и коментираш.',
+  'Account created. The site owner must approve it before you can post.': 'Профилот е создаден. Сопственикот мора да го одобри пред да можеш да објавуваш.',
+  'Add a comment…': 'Додај коментар…', 'Send': 'Испрати', 'No comments yet.': 'Сè уште нема коментари.', 'PHOTO': 'ФОТОГРАФИЈА', 'Saving…': 'Зачувување…',
+  'Could not load shared pins. Check your connection.': 'Споделените пинови не се вчитаа. Провери ја врската.', 'Pins are visible to everyone who opens the site.': 'Пиновите се видливи за секој што ја отвора страницата.',
+  'Invalid login credentials': 'Погрешна е-пошта или лозинка.',
   'Refining your location…': 'Прецизирање на локацијата…',
 };
 const R = [

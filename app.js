@@ -1,8 +1,9 @@
-import './i18n.js?v=4';
+import './i18n.js?v=5';
 import {
   captureSatellite, coordinates, distance, emailText, latitudeLimit, makeEmailDraft, nearLongitude,
   radiusMeters, ringPoints, satelliteCredits, streetCredits, tiles, tileUrl, validRecipient, wrapLongitude,
-} from './cartography.js?v=4';
+} from './cartography.js?v=5';
+import { cloud } from './cloud.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const icon = (n) => `<svg aria-hidden="true"><use href="/icons.svg#${n}"/></svg>`;
@@ -12,13 +13,13 @@ const TOWN = { lat: 42.0031, lng: 22.1786 }; // Probištip, North Macedonia
 const B = { s: 41.983, w: 22.148, n: 42.023, e: 22.209 }; // the only area of the map
 const inTown = (p) => p.lat >= B.s && p.lat <= B.n && p.lng >= B.w && p.lng <= B.e;
 const PLACE = window.__lang === 'en' ? 'Probištip, North Macedonia' : 'Пробиштип, Северна Македонија';
-const state = { center: TOWN, live: true, me: null, resident: store.get('fm_res', false), pins: store.get('fm_pins', []), markers: new Map(), placing: false, editing: null, share: null, place: PLACE };
+const state = { center: TOWN, live: true, me: null, resident: store.get('fm_res', false), pins: cloud.enabled ? [] : store.get('fm_pins', []), markers: new Map(), placing: false, editing: null, share: null, place: PLACE };
 let accCircle, meMarker, map, pinLayer, radiusLayer, satelliteLayer, streetLayer, toastTimer, noteTimer, activeStyle = 'satellite';
 
 function textError(id, m = '') { const t = $(id); t.textContent = m; t.hidden = !m; }
 function toast(m) { clearTimeout(toastTimer); textError('toast', m); toastTimer = setTimeout(() => textError('toast'), 5800); }
 function mapNote(m, temp = false) { clearTimeout(noteTimer); textError('map-note', m); if (temp) noteTimer = setTimeout(() => textError('map-note'), 3900); }
-const savePins = () => store.set('fm_pins', state.pins);
+const savePins = () => { if (!cloud.enabled) store.set('fm_pins', state.pins); };
 const demoPins = () => !state.live && !state.pins.length;
 const listedPins = () => (demoPins() ? samples : state.pins).map((p, i) => ({ ...p, number: i + 1, distance: distance(state.center, p) }));
 const numbered = (n) => String(n).padStart(2, '0');
@@ -42,15 +43,55 @@ function fitRadius() {
 }
 function drawRadius() {}
 
+const boxes = new Map();
+function canInteract() {
+  if (!cloud.user || !cloud.profile?.approved) { toast('Sign in with an approved resident account first.'); return false; }
+  return true;
+}
+async function refresh() {
+  if (!cloud.enabled) return;
+  try { state.pins = await cloud.pins(); renderPins(); } catch { toast('Could not load shared pins. Check your connection.'); }
+}
+async function loadComments(pin) {
+  const box = boxes.get(pin.id); if (!box) return;
+  try {
+    const rows = await cloud.comments(pin.id); box.replaceChildren();
+    if (!rows.length) { const n = document.createElement('small'); n.textContent = 'No comments yet.'; box.append(n); }
+    for (const r of rows) { const d = document.createElement('div'); d.className = 'comment'; const b = document.createElement('b'); b.textContent = `${r.author}: `; d.append(b, document.createTextNode(r.body)); box.append(d); }
+  } catch {}
+}
+function socialBlock(pin) {
+  const wrap = document.createElement('div');
+  const like = document.createElement('button'); like.type = 'button'; like.className = 'edit-popup like-btn';
+  const paint = () => { like.textContent = `${pin.liked ? '♥' : '♡'} ${pin.likes || 0}`; }; paint();
+  like.addEventListener('click', async () => {
+    if (!canInteract()) return;
+    try { const on = await cloud.toggleLike(pin.id, !!pin.liked); pin.liked = on; pin.likes = (pin.likes || 0) + (on ? 1 : -1); paint(); } catch (e) { toast(e.message); }
+  });
+  wrap.append(like);
+  const list = document.createElement('div'); list.className = 'comments'; wrap.append(list); boxes.set(pin.id, list);
+  if (cloud.user && cloud.profile?.approved) {
+    const f = document.createElement('div'); f.className = 'pop-row';
+    const i = document.createElement('input'); i.maxLength = 500; i.placeholder = 'Add a comment…';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'edit-popup'; b.textContent = 'Send';
+    b.addEventListener('click', async () => { const t = i.value.trim(); if (!t) return; b.disabled = true; try { await cloud.addComment(pin.id, t); i.value = ''; await loadComments(pin); } catch (e) { toast(e.message); } b.disabled = false; });
+    f.append(i, b); wrap.append(f);
+  } else { const n = document.createElement('small'); n.textContent = 'Sign in with an approved resident account to like and comment.'; wrap.append(n); }
+  return wrap;
+}
 function pinPopup(pin) {
   const c = document.createElement('div');
   const t = document.createElement('strong'); t.textContent = `${numbered(pin.number)} · ${pin.name}`; c.append(t);
+  if (pin.image_url) { const im = document.createElement('img'); im.className = 'pop-img'; im.src = pin.image_url; im.alt = pin.name; c.append(im); }
   if (pin.description) { const d = document.createElement('p'); d.textContent = pin.description; c.append(d); }
   const s = document.createElement('small'); s.textContent = pin.demo ? 'Sample pin' : (pin.place ? pin.place + ' · ' : '') + coordinates(pin); c.append(s);
-  if (!pin.demo) {
+  if (pin.author) { const a = document.createElement('small'); a.textContent = pin.author; c.append(a); }
+  if (cloud.enabled && !pin.demo) c.append(socialBlock(pin));
+  if (!pin.demo && (!cloud.enabled || pin.user_id === cloud.user?.id)) {
     const e = document.createElement('button'); e.type = 'button'; e.className = 'edit-popup'; e.textContent = 'Edit pin';
     e.addEventListener('click', () => openPinEditor(pin, true)); c.append(e);
   }
+  L.DomEvent.disableClickPropagation(c);
   return c;
 }
 function showPin(pin) {
@@ -80,11 +121,11 @@ function renderPins() {
     if (map) {
       const mk = L.marker(pinPoint(pin), { title: pin.name, alt: pin.name, icon: L.divIcon({ className: `map-pin${pin.distance > radiusMeters ? ' outside' : ''}`, html: `<span><b>${pin.number}</b></span>`, iconSize: [31, 33], iconAnchor: [15, 31], popupAnchor: [0, -23] }) });
       mk.on('click', () => { if (state.placing) placeAt(pin); else mk.openPopup(); });
-      mk.bindPopup(pinPopup(pin), { maxWidth: 255 }); mk.addTo(pinLayer); state.markers.set(pin.id, mk);
+      mk.bindPopup(pinPopup(pin), { maxWidth: 280 }); if (cloud.enabled) mk.on('popupopen', () => loadComments(pin)); mk.addTo(pinLayer); state.markers.set(pin.id, mk);
     }
   }
   const cap = $('pin-caption'); cap.replaceChildren(); cap.insertAdjacentHTML('afterbegin', icon('info'));
-  cap.append(document.createTextNode(demoPins() ? 'Sample pins shown until you add your own.' : list.some((p) => p.distance > radiusMeters) ? 'Pins outside the ring are saved but left out of snapshots.' : 'Pins are private to this browser.'));
+  cap.append(document.createTextNode(demoPins() ? 'Sample pins shown until you add your own.' : list.some((p) => p.distance > radiusMeters) ? 'Pins outside the ring are saved but left out of snapshots.' : (cloud.enabled ? 'Pins are visible to everyone who opens the site.' : 'Pins are private to this browser.')));
 }
 
 function setStyle(style) {
@@ -179,6 +220,8 @@ function openPinEditor(pin, existing = false) {
   $('pin-coordinates').textContent = (pin.place ? pin.place + ' · ' : '') + coordinates(pin);
   $('pin-name').value = pin.name || ''; $('pin-description').value = pin.description || '';
   $('delete-pin').hidden = !existing; $('delete-pin').dataset.armed = ''; $('delete-pin').textContent = 'Delete pin';
+  if (!$('pin-photo')) { const w = document.createElement('div'); w.id = 'photo-wrap'; w.innerHTML = '<label class="field-label" for="pin-photo">PHOTO <small>OPTIONAL</small></label><input id="pin-photo" type="file" accept="image/*">'; $('pin-description').after(w); }
+  $('pin-photo').value = ''; $('photo-wrap').hidden = !cloud.enabled;
   textError('pin-error'); $('pin-dialog').showModal(); $('pin-name').focus();
 }
 function download(file) {
@@ -196,6 +239,7 @@ function events() {
   const lock = document.createElement('section'); lock.className = 'share-card'; lock.id = 'lock-note'; lock.style.order = '0';
   lock.innerHTML = '<p class="form-error" style="margin:0">This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.</p>';
   find.before(lock);
+  const acc = document.createElement('section'); acc.className = 'share-card'; acc.id = 'account'; acc.style.order = '0'; acc.hidden = true; lock.before(acc);
   $('find-form').addEventListener('submit', async (e) => {
     e.preventDefault(); const q = $('find-q').value.trim(); if (!q) return;
     textError('find-error'); busy($('find-form').querySelector('button'), true, '…');
@@ -219,6 +263,7 @@ function events() {
     if (!map) { toast('The map needs to load before you can place a pin.'); return; }
     if (!state.resident) { toast('This map is only for residents of Probištip. Allow location while you are in town to unlock pins and sharing.'); return; }
     if (state.placing) { cancelPlacing(); return; }
+    if (cloud.enabled && !canInteract()) return;
     map.closePopup(); fitRadius(); state.placing = true;
     $('add-pin').setAttribute('aria-pressed', 'true'); $('pin-mode').hidden = false; $('map').classList.add('map-placing'); mapNote('Tap the map to drop a pin.');
     if (matchMedia('(max-width: 760px)').matches) $('map-frame').scrollIntoView({ block: 'center' });
@@ -226,20 +271,33 @@ function events() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancelPlacing(); });
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => $(b.dataset.close).close());
 
-  $('pin-form').addEventListener('submit', (e) => {
+  $('pin-form').addEventListener('submit', async (e) => {
     e.preventDefault(); const ed = state.editing; if (!ed) return;
     const name = $('pin-name').value.trim(); if (!name) { textError('pin-error', 'Give your pin a name.'); return; }
     const description = $('pin-description').value.trim();
+    if (cloud.enabled) {
+      if (!canInteract()) return;
+      busy($('save-pin'), true, 'Saving…');
+      try {
+        const place = ed.place || (await lookup(ed.lat, ed.lng)).short;
+        await cloud.savePin({ id: ed.existing ? ed.id : undefined, name, description, lat: ed.lat, lng: ed.lng, place, image_path: ed.image_path }, $('pin-photo')?.files?.[0]);
+        await refresh(); $('pin-dialog').close(); toast(ed.existing ? 'Pin updated.' : 'Pin saved to your map.');
+      } catch (err) { textError('pin-error', err.message); } finally { busy($('save-pin'), false, 'Save pin'); }
+      return;
+    }
     let pin;
     if (ed.existing) { pin = state.pins.find((p) => p.id === ed.id); Object.assign(pin, { name, description }); }
     else { pin = { id: crypto.randomUUID?.() || String(Date.now()), name, description, lat: ed.lat, lng: ed.lng, place: '' }; state.pins.push(pin); }
     savePins(); renderPins(); $('pin-dialog').close(); toast(ed.existing ? 'Pin updated.' : 'Pin saved to your map.');
     if (!pin.place) lookup(pin.lat, pin.lng).then((p) => { pin.place = p.short; savePins(); renderPins(); });
   });
-  $('delete-pin').addEventListener('click', () => {
+  $('delete-pin').addEventListener('click', async () => {
     const b = $('delete-pin'); if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Confirm delete'; return; }
     b.dataset.armed = '';
-    state.pins = state.pins.filter((p) => p.id !== state.editing.id); savePins(); renderPins(); $('pin-dialog').close(); toast('Pin deleted.');
+    const id = state.editing.id;
+    if (cloud.enabled) { try { await cloud.deletePin(id); await refresh(); } catch (err) { textError('pin-error', err.message); return; } }
+    else { state.pins = state.pins.filter((p) => p.id !== id); savePins(); renderPins(); }
+    $('pin-dialog').close(); toast('Pin deleted.');
   });
 
   $('download-map').addEventListener('click', async () => {
@@ -284,6 +342,24 @@ createMap(); renderPins(); events();
 $('map-area').textContent = PLACE; $('map-state-text').textContent = 'PROBIŠTIP';
 $('coordinates').textContent = coordinates(TOWN); $('accuracy').textContent = 'LOCATION NOT VERIFIED';
 setGate(state.resident);
+function renderAccount() {
+  const box = $('account'); if (!box) return; box.hidden = !cloud.enabled; if (!cloud.enabled) return;
+  const u = cloud.user, p = cloud.profile;
+  const row = 'display:flex;gap:8px;margin-top:9px';
+  if (!u) {
+    box.innerHTML = `<label class="field-label" for="acc-email">EMAIL</label><input id="acc-email" type="email" autocomplete="email" maxlength="254"><label class="field-label" for="acc-pass" style="margin-top:8px">PASSWORD</label><input id="acc-pass" type="password" autocomplete="current-password" minlength="6" maxlength="72"><div style="${row}"><button class="button button-dark" id="acc-in" type="button"><span>Sign in</span></button><button class="button button-outline" id="acc-up" type="button"><span>Create account</span></button></div><p class="form-error" id="acc-err" hidden></p>`;
+    const go = (fn, ok) => async () => { textError('acc-err'); try { await fn($('acc-email').value.trim(), $('acc-pass').value); if (ok) toast(ok); } catch (e) { textError('acc-err', e.message); } };
+    $('acc-in').addEventListener('click', go((a, b) => cloud.signIn(a, b)));
+    $('acc-up').addEventListener('click', go((a, b) => cloud.signUp(a, b), 'Account created. The site owner must approve it before you can post.'));
+  } else {
+    box.innerHTML = `<p class="field-label" style="margin:0 0 6px">Signed in as</p><strong id="acc-name"></strong><p class="pin-caption" id="acc-note"></p><div style="${row}"><input id="acc-newname" maxlength="30" placeholder="Display name"><button class="button button-dark" id="acc-save" type="button"><span>Save</span></button></div><button class="button button-outline" id="acc-out" type="button" style="margin-top:9px"><span>Sign out</span></button>`;
+    $('acc-name').textContent = p?.display_name || ''; $('acc-note').textContent = p?.approved ? '' : 'Your account is waiting for approval by the site owner.';
+    $('acc-save').addEventListener('click', async () => { const n = $('acc-newname').value.trim(); if (n) try { await cloud.setName(n); } catch (e) { toast(e.message); } });
+    $('acc-out').addEventListener('click', () => cloud.signOut());
+  }
+}
+cloud.onChange(() => { renderAccount(); refresh(); }); renderAccount(); cloud.init().then(refresh);
+setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
 const autoLocate = () => navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state !== 'denied' && !$('locate').disabled) locate(); }).catch(() => {});
 autoLocate();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoLocate(); });

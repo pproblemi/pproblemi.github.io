@@ -215,3 +215,9 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 [data-theme='dark'] .leaflet-container .leaflet-control-attribution { background: #1c1f17d9; color: #cfd3bf; }
 [data-theme='dark'] .leaflet-control-attribution a { color: #cfd3bf; }
 [data-theme='dark'] .form-error { color: #ffa38f; }
+
+.pop-img { display: block; width: 100%; max-height: 150px; object-fit: cover; border-radius: 6px; margin: 6px 0; }
+.pop-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.pop-row input { padding: 6px 8px; font-size: 12px; }
+.leaflet-popup-content .like-btn { font-size: 13px; text-decoration: none; margin-top: 6px; }
+.comment { font-size: 11px; margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--line); }
