@@ -40,21 +40,21 @@ alter table public.pins enable row level security;
 alter table public.likes enable row level security;
 alter table public.comments enable row level security;
 
-create policy "profiles read" on public.profiles for select to authenticated using (id = auth.uid() or public.is_approved());
+create policy "profiles read" on public.profiles for select using (true);
 create policy "own name update" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 revoke update on public.profiles from anon, authenticated;
 grant update (display_name) on public.profiles to authenticated;
 
-create policy "pins read" on public.pins for select to authenticated using (public.is_approved());
+create policy "pins read" on public.pins for select using (true);
 create policy "pins add" on public.pins for insert to authenticated with check (user_id = auth.uid() and public.is_approved());
 create policy "pins edit" on public.pins for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "pins delete" on public.pins for delete to authenticated using (user_id = auth.uid());
 
-create policy "likes read" on public.likes for select to authenticated using (public.is_approved());
+create policy "likes read" on public.likes for select using (true);
 create policy "likes add" on public.likes for insert to authenticated with check (user_id = auth.uid() and public.is_approved());
 create policy "likes delete" on public.likes for delete to authenticated using (user_id = auth.uid());
 
-create policy "comments read" on public.comments for select to authenticated using (public.is_approved());
+create policy "comments read" on public.comments for select using (true);
 create policy "comments add" on public.comments for insert to authenticated with check (user_id = auth.uid() and public.is_approved());
 create policy "comments delete" on public.comments for delete to authenticated using (user_id = auth.uid());
 

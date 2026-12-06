@@ -221,3 +221,5 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .pop-row input { padding: 6px 8px; font-size: 12px; }
 .leaflet-popup-content .like-btn { font-size: 13px; text-decoration: none; margin-top: 6px; }
 .comment { font-size: 11px; margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--line); }
+
+.like-static { display: block; font-size: 13px; margin-top: 6px; color: var(--muted); }

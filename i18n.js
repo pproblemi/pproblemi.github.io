@@ -72,6 +72,7 @@ const D = {
   'Not allowed. Your account must be approved by the site owner.': 'Не е дозволено. Профилот мора да го одобри сопственикот на страницата.',
   'The database is missing permissions. Run setup.sql again.': 'На базата ѝ недостасуваат дозволи. Изврши го setup.sql повторно.',
   'Your login expired. Please sign in again.': 'Најавата истече. Најави се повторно.', 'That spot or text is not allowed.': 'Тоа место или текст не е дозволен.',
+  'You can browse pins without an account. Sign in to add pins, like and comment.': 'Можеш да ги разгледуваш пиновите без профил. Најави се за да додаваш пинови, лајкаш и коментираш.',
   'Refining your location…': 'Прецизирање на локацијата…',
 };
 const R = [

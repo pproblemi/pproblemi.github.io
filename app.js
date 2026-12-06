@@ -62,9 +62,10 @@ async function loadComments(pin) {
 }
 function socialBlock(pin) {
   const wrap = document.createElement('div');
-  const like = document.createElement('button'); like.type = 'button'; like.className = 'edit-popup like-btn';
+  const canAct = Boolean(cloud.user && cloud.profile?.approved);
+  const like = document.createElement(canAct ? 'button' : 'span'); if (canAct) like.type = 'button'; like.className = canAct ? 'edit-popup like-btn' : 'like-static';
   const paint = () => { like.textContent = `${pin.liked ? '♥' : '♡'} ${pin.likes || 0}`; }; paint();
-  like.addEventListener('click', async () => {
+  if (canAct) like.addEventListener('click', async () => {
     if (!canInteract()) return;
     try { const on = await cloud.toggleLike(pin.id, !!pin.liked); pin.liked = on; pin.likes = (pin.likes || 0) + (on ? 1 : -1); paint(); } catch (e) { toast(e.message); }
   });
@@ -352,7 +353,7 @@ function renderAccount() {
   const u = cloud.user, p = cloud.profile;
   const row = 'display:flex;gap:8px;margin-top:9px';
   if (!u) {
-    box.innerHTML = `<label class="field-label" for="acc-email">EMAIL</label><input id="acc-email" type="email" autocomplete="email" maxlength="254"><label class="field-label" for="acc-pass" style="margin-top:8px">PASSWORD</label><input id="acc-pass" type="password" autocomplete="current-password" minlength="6" maxlength="72"><div style="${row}"><button class="button button-dark" id="acc-in" type="button"><span>Sign in</span></button><button class="button button-outline" id="acc-up" type="button"><span>Create account</span></button></div><p class="form-error" id="acc-err" hidden></p>`;
+    box.innerHTML = `<p class="pin-caption" style="margin:0 0 10px">You can browse pins without an account. Sign in to add pins, like and comment.</p><label class="field-label" for="acc-email">EMAIL</label><input id="acc-email" type="email" autocomplete="email" maxlength="254"><label class="field-label" for="acc-pass" style="margin-top:8px">PASSWORD</label><input id="acc-pass" type="password" autocomplete="current-password" minlength="6" maxlength="72"><div style="${row}"><button class="button button-dark" id="acc-in" type="button"><span>Sign in</span></button><button class="button button-outline" id="acc-up" type="button"><span>Create account</span></button></div><p class="form-error" id="acc-err" hidden></p>`;
     { const n = cloud.notice; if (n) textError('acc-err', n); }
     const go = (fn, ok) => async () => { textError('acc-err'); try { await fn($('acc-email').value.trim(), $('acc-pass').value); if (ok) toast(ok); } catch (e) { textError('acc-err', e.message); } };
     $('acc-in').addEventListener('click', go((a, b) => cloud.signIn(a, b)));
